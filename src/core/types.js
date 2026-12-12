@@ -2,13 +2,13 @@
 //
 // У каждого типа свой список разделов с вопросами. Вопрос:
 //   id       — ключ ответа
-//   kind     — 'yesno' (да/нет) или 'number' (число, мм)
+//   kind     — 'yesno' (да/нет), 'number' (число, мм) или 'facadeGrid' (разбивка по фасадам, см. facades.js)
 //   label    — текст вопроса, hint — подсказка
 //   min, max — допустимый диапазон для чисел
 //   showIf   — вопрос задаётся, только если на другой вопрос дан этот ответ
 //
 // У раздела могут быть:
-//   figure — какую схему рисовать рядом с вопросами ('plan' или 'side')
+//   figure — какую схему рисовать рядом с вопросами ('plan', 'side' или 'front')
 //   checks — проверки, связывающие несколько ответов: (answers) => { [id вопроса]: текст }
 
 // Замер стен помещения: общий раздел для всех типов
@@ -45,8 +45,31 @@ const VANITY_SIZE = {
   },
 };
 
+// Разбивка фасадов тумбы СУ: размеры ячеек считаются от ширины и высоты тумбы
+const MIN_CELL_WIDTH = 150;
+const MIN_CELL_HEIGHT = 100;
+const VANITY_FACADES = {
+  id: 'vanityFacades',
+  title: 'Фасады',
+  figure: 'front',
+  questions: [
+    { id: 'facades', kind: 'facadeGrid', label: 'Разбивка по фасадам', maxColumns: 6, maxRows: 6 },
+  ],
+  checks: (a) => {
+    const cols = a.facades.length;
+    if (a.cabinetWidth / cols < MIN_CELL_WIDTH) {
+      return { facades: `Секции уже ${MIN_CELL_WIDTH} мм: при ширине ${a.cabinetWidth} мм не больше ${Math.floor(a.cabinetWidth / MIN_CELL_WIDTH)} по ширине` };
+    }
+    const rows = Math.max(...a.facades.map((c) => c.length));
+    if (a.cabinetHeight / rows < MIN_CELL_HEIGHT) {
+      return { facades: `Ячейки ниже ${MIN_CELL_HEIGHT} мм: при высоте ${a.cabinetHeight} мм не больше ${Math.floor(a.cabinetHeight / MIN_CELL_HEIGHT)} по высоте` };
+    }
+    return {};
+  },
+};
+
 export const PRODUCT_TYPES = [
-  { id: 'vanity', name: 'Тумба СУ', sections: [WALLS, VANITY_SIZE] },
+  { id: 'vanity', name: 'Тумба СУ', sections: [WALLS, VANITY_SIZE, VANITY_FACADES] },
   { id: 'installation', name: 'Шкаф над инсталляцией', sections: [WALLS] },
   { id: 'tv', name: 'Тумба ТВ', sections: [WALLS] },
   { id: 'wardrobe', name: 'Шкаф', sections: [WALLS] },

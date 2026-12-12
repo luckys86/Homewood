@@ -1,4 +1,4 @@
-import { PRODUCT_TYPES, getType, isAsked, validateAnswers, cleanAnswers } from '/core/index.js';
+import { PRODUCT_TYPES, getType, isAsked, validateAnswers, cleanAnswers, CELL_NAMES, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '/core/index.js';
 
 const STORAGE_KEY = 'homewood:draft';
 const $ = (id) => document.getElementById(id);
@@ -73,6 +73,10 @@ function renderSection(section) {
   const type = getType(state.type);
   $('section-title').textContent = section.title;
   $('type-badge').textContent = type.name;
+  // у разбивки по фасадам есть стартовое значение: один фасад на всю тумбу
+  for (const q of section.questions) {
+    if (q.kind === 'facadeGrid' && !Array.isArray(state.answers[q.id])) state.answers[q.id] = defaultGrid();
+  }
   const errors = showErrors ? sectionErrors(section) : {};
   $('questions').innerHTML = section.questions
     .filter((q) => isAsked(q, state.answers))
@@ -86,19 +90,70 @@ function renderFigure(el, figure) {
   el.hidden = !figure;
   if (figure === 'plan') renderPlan(el);
   else if (figure === 'side') renderSide(el);
+  else if (figure === 'front') renderFront(el, el.id === 'plan');
 }
 
 function questionHtml(q, value, error) {
   const hint = q.hint ? `<small>${esc(q.hint)}</small>` : '';
   const err = error ? `<div class="field-error">${esc(error)}</div>` : '';
+  if (q.kind === 'facadeGrid') return gridHtml(q, value, error);
   if (q.kind === 'yesno') {
     const opt = (v, label) => `<label class="choice"><input type="radio" name="${q.id}" value="${v}" ${value === v ? 'checked' : ''}><span>${label}</span></label>`;
-    return `<fieldset class="q ${error ? 'invalid' : ''}"><legend>${esc(q.label)}</legend>${hint}
+    return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>${hint}
       <div class="choices">${opt(true, 'Да')}${opt(false, 'Нет')}</div>${err}</fieldset>`;
   }
-  return `<label class="q ${error ? 'invalid' : ''}"><span class="q-label">${esc(q.label)}</span>${hint}
+  return `<label class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
     <input name="${q.id}" type="number" inputmode="numeric" min="${q.min}" max="${q.max}" step="1" value="${value ?? ''}" placeholder="${q.min}–${q.max}">${err}</label>`;
 }
+
+// Разбивка по фасадам: количество по ширине и по высоте в каждой секции
+function stepper(label, value, min, max, action) {
+  return `<div class="stepper-row"><span>${esc(label)}</span>
+    <div class="stepper">
+      <button type="button" data-grid="${action}" data-delta="-1" ${value <= min ? 'disabled' : ''} aria-label="${esc(label)}: меньше">−</button>
+      <output>${value}</output>
+      <button type="button" data-grid="${action}" data-delta="1" ${value >= max ? 'disabled' : ''} aria-label="${esc(label)}: больше">+</button>
+    </div></div>`;
+}
+
+function gridHtml(q, grid, error) {
+  const err = error ? `<div class="field-error">${esc(error)}</div>` : '';
+  const rows = grid.map((cells, i) => stepper(grid.length > 1 ? `Секция ${i + 1}: по высоте` : 'Количество по высоте', cells.length, 1, q.maxRows, `rows:${i}`));
+  return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>
+    ${stepper('Количество по ширине', grid.length, 1, q.maxColumns, 'cols')}
+    <div class="stepper-group">${rows.join('')}</div>
+    <small>На схеме нажмите на ячейку, чтобы убрать или вернуть фасад.</small>${err}</fieldset>`;
+}
+
+function gridQuestion() {
+  return getType(state.type).sections[state.step - 1].questions.find((q) => q.kind === 'facadeGrid');
+}
+
+function updateGrid(fn) {
+  const q = gridQuestion();
+  state.answers[q.id] = fn(state.answers[q.id]);
+  renderSection(getType(state.type).sections[state.step - 1]);
+  save();
+}
+
+$('questions').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-grid]');
+  if (!btn) return;
+  const [action, col] = btn.dataset.grid.split(':');
+  const delta = Number(btn.dataset.delta);
+  updateGrid((grid) => (action === 'cols' ? setColumns(grid, grid.length + delta) : setRows(grid, Number(col), grid[col].length + delta)));
+  // после перерисовки возвращаем фокус на ту же кнопку (или на соседнюю, если эта стала неактивной)
+  const same = $('questions').querySelector(`[data-grid="${btn.dataset.grid}"][data-delta="${btn.dataset.delta}"]`);
+  (same && !same.disabled ? same : $('questions').querySelector(`[data-grid="${btn.dataset.grid}"]:not([disabled])`))?.focus();
+});
+
+$('plan').addEventListener('click', (e) => {
+  const cell = e.target.closest('[data-cell]');
+  if (!cell) return;
+  const [col, row] = cell.dataset.cell.split(':').map(Number);
+  updateGrid((grid) => toggleCell(grid, col, row));
+  $('plan').querySelector(`[data-cell="${col}:${row}"]`)?.focus();
+});
 
 $('questions').addEventListener('input', (e) => {
   const { name, type, value } = e.target;
@@ -114,7 +169,7 @@ $('questions').addEventListener('input', (e) => {
       // ошибка может относиться и к другому полю (проверка связи ответов)
       const errors = sectionErrors(section);
       for (const field of $('questions').querySelectorAll('.q')) {
-        const id = field.querySelector('[name]').name;
+        const id = field.dataset.q;
         field.classList.toggle('invalid', Boolean(errors[id]));
         field.querySelector('.field-error')?.remove();
         if (errors[id]) field.insertAdjacentHTML('beforeend', `<div class="field-error">${esc(errors[id])}</div>`);
@@ -155,7 +210,7 @@ function renderSummary() {
     for (const q of section.questions) {
       if (!isAsked(q, state.answers)) continue;
       const v = state.answers[q.id];
-      const shown = q.kind === 'yesno' ? (v ? 'да' : 'нет') : `${fmt(v)} мм`;
+      const shown = q.kind === 'yesno' ? (v ? 'да' : 'нет') : q.kind === 'facadeGrid' ? describeGrid(v).split('; ').map(esc).join('<br>') : `${fmt(v)} мм`;
       rows.push(`<dt>${esc(q.label.replace(/, мм$/, ''))}</dt><dd>${shown}</dd>`);
     }
   }
@@ -267,6 +322,27 @@ function renderSide(el) {
 
   el.innerHTML = `<svg viewBox="${-m} ${-fs} ${viewW + m} ${viewH + fs * 2}" xmlns="http://www.w3.org/2000/svg">${svg.join('')}</svg>
     <figcaption>Тумба на стене, вид сбоку, мм</figcaption>`;
+}
+
+// ---------- фасады (вид спереди) ----------
+
+function renderFront(el, interactive) {
+  const a = state.answers;
+  const grid = Array.isArray(a.facades) ? a.facades : defaultGrid();
+  const W = a.cabinetWidth >= 300 ? a.cabinetWidth : 600;
+  const H = a.cabinetHeight >= 200 ? a.cabinetHeight : 500;
+  const tag = interactive ? 'button' : 'div';
+  const cols = grid.map((cells, i) => {
+    const w = Math.round(W / grid.length);
+    const h = Math.round(H / cells.length);
+    const items = cells.map((c, j) => {
+      const attrs = interactive ? ` type="button" data-cell="${i}:${j}" aria-pressed="${c === 'facade'}" aria-label="Секция ${i + 1}, ячейка ${j + 1}: ${CELL_NAMES[c]}"` : '';
+      return `<${tag} class="cell ${c}"${attrs}><span>${CELL_NAMES[c]}</span><small>${w}×${h}</small></${tag}>`;
+    });
+    return `<div class="front-col">${items.join('')}</div>`;
+  });
+  el.innerHTML = `<div class="front" style="aspect-ratio:${W}/${H};width:min(100%, ${Math.round((320 * W) / H)}px)">${cols.join('')}</div>
+    <figcaption>Фасады, вид спереди: ${fmt(W)}×${fmt(H)} мм; размеры ячеек без зазоров</figcaption>`;
 }
 
 // ---------- иконки типов ----------

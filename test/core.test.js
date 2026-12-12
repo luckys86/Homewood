@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRODUCT_TYPES, getType, isAsked, validateAnswers, cleanAnswers } from '../src/core/index.js';
+import { PRODUCT_TYPES, getType, isAsked, validateAnswers, cleanAnswers, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '../src/core/index.js';
 
 const full = { leftWall: true, leftWallLength: 600, backWallWidth: 2400, rightWall: false, roomHeight: 2700 };
 
@@ -38,7 +38,7 @@ test('тумба СУ: вопросы по размерам тумбы', () => {
   assert.deepEqual(sizes.questions.map((q) => q.id), ['heightFromFloor', 'cabinetWidth', 'cabinetHeight', 'cabinetDepth']);
   assert.equal(getType('wardrobe').sections.find((s) => s.id === 'vanitySize'), undefined, 'у других типов этих вопросов нет');
 
-  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, cabinetDepth: 450 };
+  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, cabinetDepth: 450, facades: [['facade']] };
   assert.deepEqual(validateAnswers('vanity', ok), {});
   assert.deepEqual(validateAnswers('vanity', { ...ok, heightFromFloor: 0 }), {}, '0 — напольная тумба');
   assert.match(validateAnswers('vanity', { ...ok, cabinetDepth: 100 }).cabinetDepth, /От 200/);
@@ -47,4 +47,29 @@ test('тумба СУ: вопросы по размерам тумбы', () => {
   assert.match(validateAnswers('vanity', { ...ok, backWallWidth: 700 }).cabinetWidth, /шире задней стены/);
   assert.match(validateAnswers('vanity', { ...ok, cabinetHeight: undefined }).cabinetHeight, /Укажите/);
   assert.match(validateAnswers('vanity', { ...ok, roomHeight: 1500, heightFromFloor: 1200, cabinetHeight: 400 }).cabinetHeight, /высоту помещения/);
+});
+
+test('тумба СУ: разбивка по фасадам', () => {
+  const grid = [['facade', 'facade'], ['none'], ['facade', 'none', 'facade']];
+  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 900, cabinetHeight: 500, cabinetDepth: 450, facades: grid };
+  assert.deepEqual(validateAnswers('vanity', ok), {}, 'разное количество по высоте и секции без фасада допустимы');
+  assert.match(validateAnswers('vanity', { ...ok, facades: undefined }).facades, /Задайте/);
+  assert.match(validateAnswers('vanity', { ...ok, facades: [[]] }).facades, /хотя бы одна/);
+  assert.match(validateAnswers('vanity', { ...ok, facades: [['дверь']] }).facades, /Неизвестный/);
+  assert.match(validateAnswers('vanity', { ...ok, facades: Array(7).fill(['facade']) }).facades, /не больше 6/);
+  assert.match(validateAnswers('vanity', { ...ok, cabinetWidth: 400, facades: [['facade'], ['facade'], ['facade']] }).facades, /уже 150/);
+  assert.match(validateAnswers('vanity', { ...ok, cabinetHeight: 300, facades: [['facade', 'facade', 'facade', 'facade']] }).facades, /ниже 100/);
+  assert.equal(describeGrid([['facade'], ['none', 'facade']]), '2 по ширине; секция 1: 1 по высоте (фасад); секция 2: 2 по высоте (без фасада, фасад)');
+});
+
+test('разбивка: изменение количества и ячеек', () => {
+  let g = defaultGrid();
+  g = setColumns(g, 3);
+  assert.deepEqual(g, [['facade'], ['facade'], ['facade']]);
+  g = setRows(g, 1, 3);
+  g = toggleCell(g, 1, 2);
+  assert.deepEqual(g[1], ['facade', 'facade', 'none']);
+  g = setRows(g, 1, 2);
+  assert.deepEqual(g[1], ['facade', 'facade'], 'лишние ячейки убираются снизу');
+  assert.deepEqual(setColumns(g, 1), [['facade']]);
 });

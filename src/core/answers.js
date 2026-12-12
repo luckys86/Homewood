@@ -1,6 +1,7 @@
 // Проверка ответов на вопросы выбранного типа изделия.
 
 import { getType } from './types.js';
+import { gridError } from './facades.js';
 
 /** Задаётся ли вопрос при текущих ответах. */
 export function isAsked(question, answers) {
@@ -24,6 +25,9 @@ export function validateAnswers(typeId, answers = {}) {
         if (v === undefined || v === null || v === '') errors[q.id] = 'Укажите размер';
         else if (!Number.isFinite(v)) errors[q.id] = 'Нужно число';
         else if (v < q.min || v > q.max) errors[q.id] = `От ${q.min} до ${q.max} мм`;
+      } else if (q.kind === 'facadeGrid') {
+        const err = gridError(v, q);
+        if (err) errors[q.id] = err;
       }
     }
     // связи между ответами проверяем, когда сами ответы раздела верны
