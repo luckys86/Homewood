@@ -5,7 +5,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { calculate, partsToCsv, MATERIALS, SpecError } from './core/index.js';
+import { calculate, MATERIALS, SpecError } from './core/index.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = [
@@ -59,11 +59,6 @@ export function createServer() {
       }
       if (url.pathname === '/api/calculate' && req.method === 'POST') {
         return send(res, 200, calculate(await readJson(req)));
-      }
-      if (url.pathname === '/api/parts.csv' && req.method === 'POST') {
-        const result = calculate(await readJson(req));
-        res.setHeader('Content-Disposition', 'attachment; filename="parts.csv"');
-        return send(res, 200, '﻿' + partsToCsv(result.parts), 'text/csv; charset=utf-8');
       }
       if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
       if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });

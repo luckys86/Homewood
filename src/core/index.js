@@ -23,15 +23,3 @@ export function calculate(spec, opts = {}) {
   }
   return { ...cabinet, cutting, edges, cost };
 }
-
-const CSV_HEADER = ['№', 'Деталь', 'Материал', 'Длина', 'Ширина', 'Кол-во', 'Длина в распил', 'Ширина в распил', 'Кромка Д1', 'Кромка Д2', 'Кромка Ш1', 'Кромка Ш2'];
-
-/** Деталировка в CSV (разделитель «;», удобно открывать в Excel). */
-export function partsToCsv(parts) {
-  const esc = (v) => {
-    const s = String(v ?? '');
-    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const rows = parts.map((p) => [p.id, p.name, MATERIALS[p.material].name, p.length, p.width, p.qty, p.cutLength, p.cutWidth, p.edges.l1, p.edges.l2, p.edges.w1, p.edges.w2]);
-  return [CSV_HEADER, ...rows].map((r) => r.map(esc).join(';')).join('\n') + '\n';
-}

@@ -1,4 +1,4 @@
-import { calculate, partsToCsv, MATERIALS, DEFAULTS } from '/core/index.js';
+import { calculate, MATERIALS, DEFAULTS } from '/core/index.js';
 
 const STORAGE_KEY = 'homewood:project';
 const editor = document.getElementById('editor');
@@ -95,7 +95,6 @@ function update() {
   }
   renderDrawing(lastResult);
   $('warnings').innerHTML = lastResult.warnings.map((w) => `<div>${esc(w)}</div>`).join('');
-  renderParts(lastResult);
   renderCutting(lastResult);
   renderCost(lastResult);
 }
@@ -133,21 +132,6 @@ function renderDrawing(r) {
   out.push(`<line class="dim-line" x1="${-fs}" y1="0" x2="${-fs}" y2="${H}"/>`);
   out.push(`<text class="dim" style="font-size:${fs}px" x="${-fs * 1.5}" y="${H / 2}" text-anchor="middle" transform="rotate(-90 ${-fs * 1.5} ${H / 2})">${H}</text>`);
   $('drawing').innerHTML = `<svg viewBox="${-m} ${-20} ${W + m + 20} ${H + m}" xmlns="http://www.w3.org/2000/svg">${out.join('')}</svg>`;
-}
-
-const edgeBadge = (e) => (e ? `<span class="edge ${e === '2' ? 'e2' : ''}">${e}</span>` : '—');
-
-function renderParts(r) {
-  const rows = r.parts
-    .map((p) => `<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(MATERIALS[p.material].name)}</td>
-      <td class="num">${p.length}</td><td class="num">${p.width}</td><td class="num">${p.qty}</td>
-      <td class="num">${p.cutLength}×${p.cutWidth}</td>
-      <td>${edgeBadge(p.edges.l1)} ${edgeBadge(p.edges.l2)}</td><td>${edgeBadge(p.edges.w1)} ${edgeBadge(p.edges.w2)}</td></tr>`)
-    .join('');
-  const count = r.parts.reduce((s, p) => s + p.qty, 0);
-  $('tab-parts').innerHTML = `<table>
-    <thead><tr><th>№</th><th>Деталь</th><th>Материал</th><th class="num">Длина</th><th class="num">Ширина</th><th class="num">Кол.</th><th class="num">В распил</th><th>Кромка Д</th><th>Кромка Ш</th></tr></thead>
-    <tbody>${rows}<tr class="total"><td colspan="5">Всего деталей</td><td class="num">${count}</td><td colspan="3"></td></tr></tbody></table>`;
 }
 
 function renderCutting(r) {
@@ -206,9 +190,6 @@ function download(name, content, type) {
 $('btn-save').addEventListener('click', () => {
   const spec = readSpec();
   download(`${spec.name || 'project'}.json`, JSON.stringify(spec, null, 2), 'application/json');
-});
-$('btn-csv').addEventListener('click', () => {
-  if (lastResult) download(`${lastResult.spec.name}-детали.csv`, '﻿' + partsToCsv(lastResult.parts), 'text/csv');
 });
 $('btn-print').addEventListener('click', () => window.print());
 $('file-open').addEventListener('change', async (e) => {

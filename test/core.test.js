@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCabinet, calculate, packMaterial, partsToCsv, SpecError, MATERIALS } from '../src/core/index.js';
+import { buildCabinet, calculate, packMaterial, SpecError, MATERIALS } from '../src/core/index.js';
 
 const find = (r, name) => r.parts.find((p) => p.name === name);
 
@@ -81,13 +81,10 @@ test('раскрой: деталь больше листа попадает в u
   assert.equal(res.unplaced.length, 1);
 });
 
-test('смета и CSV', () => {
+test('смета', () => {
   const r = calculate({ width: 800, height: 2000, depth: 500, columns: [{ shelves: 3, doors: 2 }] });
   assert.ok(r.cost.total > 0);
   assert.equal(r.cost.total, r.cost.lines.reduce((s, l) => s + l.total, 0));
-  const csv = partsToCsv(r.parts);
-  assert.equal(csv.trim().split('\n').length, r.parts.length + 1);
-  assert.match(csv, /^№;Деталь;Материал/);
 });
 
 test('широкая задняя стенка делится на части', () => {

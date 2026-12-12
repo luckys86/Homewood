@@ -13,7 +13,6 @@
     <div class="actions">
       <button id="btn-save" type="button">Сохранить проект</button>
       <label class="btn">Открыть проект<input id="file-open" type="file" accept=".json,application/json" hidden></label>
-      <button id="btn-csv" type="button">Деталировка CSV</button>
       <button id="btn-print" type="button">Печать</button>
     </div>
   </header>
@@ -53,12 +52,10 @@
       <div id="error" class="error" hidden></div>
 
       <nav class="tabs">
-        <button data-tab="parts" class="active">Детали</button>
-        <button data-tab="cutting">Раскрой</button>
+        <button data-tab="cutting" class="active">Раскрой</button>
         <button data-tab="cost">Смета</button>
       </nav>
-      <div id="tab-parts" class="tab"></div>
-      <div id="tab-cutting" class="tab" hidden></div>
+      <div id="tab-cutting" class="tab"></div>
       <div id="tab-cost" class="tab" hidden></div>
     </section>
   </main>
