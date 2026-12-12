@@ -62,6 +62,8 @@ input[type='checkbox'] { width: auto; }
 
 fieldset.column { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 6px 10px 2px; }
 fieldset.column legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+#editor:not(.sliding) .sliding-only, #editor.sliding .hinged-only { display: none; }
+input:disabled { background: #f1efea; color: var(--muted); }
 fieldset.column .remove { margin-bottom: 8px; margin-left: auto; }
 
 .drawing-head { display: flex; justify-content: space-between; align-items: center; }
@@ -69,7 +71,9 @@ fieldset.column .remove { margin-bottom: 8px; margin-left: auto; }
 #drawing .side, #drawing .panel, #drawing .partition, #drawing .plinth { fill: var(--wood); stroke: #7a6248; stroke-width: 1; }
 #drawing .shelf { fill: #d8bf98; stroke: #7a6248; stroke-width: 1; }
 #drawing .rod { stroke: #555; stroke-width: 8; stroke-linecap: round; }
-#drawing .door, #drawing .drawer { fill: var(--facade); stroke: #5d4630; stroke-width: 1.5; }
+#drawing .door, #drawing .drawer, #drawing .slide { fill: var(--facade); stroke: #5d4630; stroke-width: 1.5; }
+#drawing .slide.back { fill: rgba(176, 140, 94, 0.85); }
+#drawing .slide-profile { fill: #6b6b6b; }
 #drawing .hinge-mark { stroke: #5d4630; stroke-dasharray: 8 6; fill: none; }
 #drawing .handle { fill: #444; }
 #drawing .dim { font-size: 34px; fill: var(--muted); }

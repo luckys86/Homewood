@@ -9,6 +9,7 @@ export { buildCabinet, normalizeSpec, SpecError } from './cabinet.js';
 export { cutAll, packMaterial } from './cutting.js';
 export { edgeTotals, estimate } from './estimate.js';
 export { MATERIALS, EDGES, HARDWARE, DEFAULTS } from './materials.js';
+export { PRODUCT_TYPES, MOUNTS } from './types.js';
 
 /** Полный расчёт изделия: детали, кромка, фурнитура, раскрой, смета. */
 export function calculate(spec, opts = {}) {

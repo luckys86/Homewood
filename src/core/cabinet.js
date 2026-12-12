@@ -1,32 +1,45 @@
-// Модель корпусного шкафа: из параметров получает список деталей,
+// Модель корпусного изделия: из параметров получает список деталей,
 // фурнитуру и схему фасада для отрисовки.
 //
-// Конструкция: боковины стоят на полу, дно и крышка вкладные (между боковинами),
+// Конструкция: боковины во всю высоту, дно и крышка вкладные (между боковинами),
 // цоколь спереди между боковинами, задняя стенка из ХДФ накладная,
 // фасады накладные. Секции (columns) одинаковой ширины разделены перегородками.
+// Отличия типов изделий (types.js): у тумбы СУ вместо крышки две царги и нет
+// задней стенки; у шкафа-купе раздвижные двери в проёме, а наполнение
+// отодвинуто от фасада на зону направляющих; подвесные изделия без цоколя.
 
 import { MATERIALS, EDGES, HARDWARE, SLIDE_LENGTHS, DEFAULTS } from './materials.js';
+import { PRODUCT_TYPES, MOUNTS } from './types.js';
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
 export class SpecError extends Error {}
 
 export function normalizeSpec(input = {}) {
+  const typeId = input.type || 'wardrobe';
+  const type = PRODUCT_TYPES[typeId];
+  if (!type) throw new SpecError(`Неизвестный тип изделия: ${typeId}`);
+  const d = type.defaults;
+  const mount = input.mount || d.mount;
+  const width = Number(input.width ?? d.width);
   const spec = {
-    name: input.name || 'Шкаф',
-    width: Number(input.width),
-    height: Number(input.height),
-    depth: Number(input.depth),
-    plinth: input.plinth === undefined ? DEFAULTS.plinth : Number(input.plinth),
+    type: typeId,
+    name: input.name || type.name,
+    mount,
+    width,
+    height: Number(input.height ?? d.height),
+    depth: Number(input.depth ?? d.depth),
+    plinth: mount === 'wall' ? 0 : Number(input.plinth ?? d.plinth ?? DEFAULTS.plinth),
+    slidingDoors: type.sliding ? Number(input.slidingDoors ?? Math.min(6, Math.max(2, Math.round(width / 900)))) : 0,
     bodyMaterial: input.bodyMaterial || DEFAULTS.bodyMaterial,
     facadeMaterial: input.facadeMaterial || DEFAULTS.facadeMaterial,
     backMaterial: input.backMaterial || DEFAULTS.backMaterial,
     facadeGap: input.facadeGap === undefined ? DEFAULTS.facadeGap : Number(input.facadeGap),
-    columns: (input.columns && input.columns.length ? input.columns : [{}]).map((c) => ({
+    columns: (input.columns && input.columns.length ? input.columns : d.columns).map((c) => ({
       shelves: Number(c.shelves ?? 0),
       drawers: Number(c.drawers ?? 0),
       drawerHeight: Number(c.drawerHeight ?? DEFAULTS.drawerHeight),
-      doors: Number(c.doors ?? 1),
+      doors: type.sliding ? 0 : Number(c.doors ?? 1),
       rod: Boolean(c.rod),
     })),
   };
@@ -43,6 +56,11 @@ function validateSpec(s) {
   range(s.height, 200, 2780, 'Высота');
   range(s.depth, 150, 900, 'Глубина');
   range(s.plinth, 0, 200, 'Цоколь');
+  if (!MOUNTS[s.mount]) errors.push(`Неизвестный способ установки: ${s.mount}`);
+  if (PRODUCT_TYPES[s.type].sliding) {
+    if (!Number.isInteger(s.slidingDoors) || s.slidingDoors < 2 || s.slidingDoors > 6) errors.push('Дверей купе от 2 до 6');
+    if (s.depth < 350) errors.push('Глубина шкафа-купе: от 350 мм');
+  }
   for (const key of ['bodyMaterial', 'facadeMaterial', 'backMaterial']) {
     if (!MATERIALS[s[key]]) errors.push(`Неизвестный материал: ${s[key]}`);
   }
@@ -93,9 +111,12 @@ function cutSize(length, width, edges) {
 
 export function buildCabinet(input) {
   const spec = normalizeSpec(input);
+  const type = PRODUCT_TYPES[spec.type];
   const body = MATERIALS[spec.bodyMaterial];
   const t = body.thickness;
   const { width: W, height: H, depth: D, plinth: P, facadeGap: gap } = spec;
+  const sliding = type.sliding;
+  const Di = sliding ? D - DEFAULTS.coupeRailZone : D; // глубина внутреннего наполнения
   const n = spec.columns.length;
   const colW = round1((W - (n + 1) * t) / n);
   const innerW = W - 2 * t;
@@ -122,9 +143,18 @@ export function buildCabinet(input) {
 
   // Корпус
   addPart({ name: 'Боковина', material: body.id, length: H, width: D, qty: 2, edges: { l1: '2', w1: '0.4' } });
-  addPart({ name: 'Крышка', material: body.id, length: innerW, width: D, qty: 1, edges: { l1: '2' } });
+  if (type.top === 'rails') {
+    // Под столешницу или раковину: передняя и задняя царги вместо крышки
+    addPart({ name: 'Царга передняя', material: body.id, length: innerW, width: DEFAULTS.railWidth, qty: 1, edges: { l1: '2' } });
+    addPart({ name: 'Царга задняя', material: body.id, length: innerW, width: DEFAULTS.railWidth, qty: 1, edges: { l1: '0.4' } });
+    addHw('confirmat', 4 + 2 * confirmatsPerJoint);
+  } else {
+    addPart({ name: 'Крышка', material: body.id, length: innerW, width: D, qty: 1, edges: { l1: '2' } });
+    addHw('confirmat', 2 * confirmatsPerJoint);
+  }
   addPart({ name: 'Дно', material: body.id, length: innerW, width: D, qty: 1, edges: { l1: '2' } });
-  addHw('confirmat', 4 * confirmatsPerJoint);
+  addHw('confirmat', 2 * confirmatsPerJoint);
+  if (spec.mount === 'wall') addHw('hanger', 2);
   layout.push({ kind: 'side', x: 0, y: 0, w: t, h: H }, { kind: 'side', x: W - t, y: 0, w: t, h: H });
   layout.push({ kind: 'panel', x: t, y: H - t, w: innerW, h: t }, { kind: 'panel', x: t, y: P, w: innerW, h: t });
 
@@ -135,23 +165,27 @@ export function buildCabinet(input) {
   }
 
   if (n > 1) {
-    addPart({ name: 'Перегородка', material: body.id, length: innerH, width: D, qty: n - 1, edges: { l1: '2' } });
+    addPart({ name: 'Перегородка', material: body.id, length: innerH, width: Di, qty: n - 1, edges: { l1: '2' } });
     addHw('confirmat', (n - 1) * 2 * confirmatsPerJoint);
   }
 
-  const back = MATERIALS[spec.backMaterial];
-  // Если задняя стенка шире листа, делим её на равные части (стык — на перегородке или рейке)
-  const backW = W - 4;
-  const maxBackW = back.sheetWidth - 2 * DEFAULTS.trim;
-  const backPieces = Math.ceil(backW / maxBackW);
-  addPart({ name: 'Задняя стенка', material: back.id, length: H - P - 4, width: round1(backW / backPieces), qty: backPieces });
-  if (backPieces > 1) warnings.push(`Задняя стенка разделена на ${backPieces} части: стык нужно сделать на перегородке или рейке`);
+  if (type.back) {
+    const back = MATERIALS[spec.backMaterial];
+    // Если задняя стенка шире листа, делим её на равные части (стык — на перегородке или рейке)
+    const backW = W - 4;
+    const maxBackW = back.sheetWidth - 2 * DEFAULTS.trim;
+    const backPieces = Math.ceil(backW / maxBackW);
+    addPart({ name: 'Задняя стенка', material: back.id, length: H - P - 4, width: round1(backW / backPieces), qty: backPieces });
+    if (backPieces > 1) warnings.push(`Задняя стенка разделена на ${backPieces} части: стык нужно сделать на перегородке или рейке`);
+  }
 
-  // Секции
-  const facadeH = H - P; // фасады закрывают корпус от низа дна до верха крышки
+  // Секции. Накладные фасады закрывают корпус от низа дна до верха крышки;
+  // в шкафу-купе ящики внутренние, их фасады стоят в проёме секции.
+  const facadeH = sliding ? innerH : H - P;
+  const facadeBase = sliding ? y0 : P; // низ фасадной зоны
   const span = W / n; // ширина фасадной зоны одной секции
   const facade = MATERIALS[spec.facadeMaterial];
-  const slide = pickSlide(D);
+  const slide = pickSlide(Di);
 
   spec.columns.forEach((c, i) => {
     const x0 = t + i * (colW + t);
@@ -163,11 +197,13 @@ export function buildCabinet(input) {
     let zoneBottom = y0;
     if (c.drawers > 0) {
       if (!slide) {
-        warnings.push(`Секция ${i + 1}: глубина ${D} мм мала для направляющих, ящики пропущены`);
+        warnings.push(`Секция ${i + 1}: глубина ${Di} мм мала для направляющих, ящики пропущены`);
       } else {
         const boxW = round1(colW - 2 * DEFAULTS.slideClearance);
         const boxH = c.drawerHeight - 60;
-        addPart({ name: `Фасад ящика${label}`, material: facade.id, length: c.drawerHeight - gap, width: round1(span - gap), qty: c.drawers, edges: { l1: '2', l2: '2', w1: '2', w2: '2' } });
+        const frontW = sliding ? round1(colW - 2 * gap) : round1(span - gap);
+        const frontX = sliding ? x0 + gap : i * span + gap / 2;
+        addPart({ name: `Фасад ящика${label}`, material: facade.id, length: c.drawerHeight - gap, width: frontW, qty: c.drawers, edges: { l1: '2', l2: '2', w1: '2', w2: '2' } });
         addPart({ name: `Ящик: боковина${label}`, material: body.id, length: slide, width: boxH, qty: 2 * c.drawers, edges: { l1: '0.4' } });
         addPart({ name: `Ящик: перед/зад${label}`, material: body.id, length: round1(boxW - 2 * t), width: boxH, qty: 2 * c.drawers, edges: { l1: '0.4' } });
         addPart({ name: `Ящик: дно${label}`, material: DEFAULTS.drawerBottomMaterial, length: slide, width: boxW, qty: c.drawers });
@@ -175,13 +211,13 @@ export function buildCabinet(input) {
         addHw('handle', c.drawers);
         addHw('confirmat', c.drawers * 4 * 2);
         for (let k = 0; k < c.drawers; k++) {
-          layout.push({ kind: 'drawer', x: i * span + gap / 2, y: P + k * c.drawerHeight + gap / 2, w: span - gap, h: c.drawerHeight - gap });
+          layout.push({ kind: 'drawer', x: frontX, y: facadeBase + k * c.drawerHeight + gap / 2, w: frontW, h: c.drawerHeight - gap });
         }
         // Фиксированная полка над ящиками, если выше есть пространство
         if (drawerZone < facadeH - 100) {
-          addPart({ name: `Полка над ящиками${label}`, material: body.id, length: colW, width: D - DEFAULTS.shelfSetback, qty: 1, edges: { l1: '2' } });
+          addPart({ name: `Полка над ящиками${label}`, material: body.id, length: colW, width: Di - DEFAULTS.shelfSetback, qty: 1, edges: { l1: '2' } });
           addHw('confirmat', 2 * 2);
-          zoneBottom = P + drawerZone + t / 2;
+          zoneBottom = Math.max(y0, facadeBase + drawerZone + t / 2);
           layout.push({ kind: 'panel', x: x0, y: zoneBottom - t, w: colW, h: t });
         } else {
           zoneBottom = y1;
@@ -193,7 +229,7 @@ export function buildCabinet(input) {
     const freeH = y1 - zoneBottom;
     if (c.shelves > 0) {
       const shelfLen = round1(colW - DEFAULTS.shelfClearance);
-      addPart({ name: `Полка${label}`, material: body.id, length: shelfLen, width: D - DEFAULTS.shelfSetback, qty: c.shelves, edges: { l1: '2' } });
+      addPart({ name: `Полка${label}`, material: body.id, length: shelfLen, width: Di - DEFAULTS.shelfSetback, qty: c.shelves, edges: { l1: '2' } });
       addHw('shelfSupport', 4 * c.shelves);
     }
     const shelfYs = [];
@@ -214,7 +250,7 @@ export function buildCabinet(input) {
     shelfYs.forEach((y) => layout.push({ kind: 'shelf', x: x0 + 1, y, w: colW - 2, h: t }));
 
     // Двери над ящиками
-    if (c.doors > 0 && drawerZone < facadeH - 100) {
+    if (!sliding && c.doors > 0 && drawerZone < facadeH - 100) {
       const doorH = round1(facadeH - drawerZone - gap);
       const doorW = round1(span / c.doors - gap);
       addPart({ name: `Дверь${label}`, material: facade.id, length: doorH, width: doorW, qty: c.doors, edges: { l1: '2', l2: '2', w1: '2', w2: '2' } });
@@ -226,6 +262,23 @@ export function buildCabinet(input) {
       }
     }
   });
+
+  if (sliding) {
+    // Двери купе в проёме между боковинами, дном и крышкой; соседние двери перекрываются
+    const k = spec.slidingDoors;
+    const doorH = round1(innerH - DEFAULTS.coupeDoorHeightGap);
+    const doorW = round1((innerW + (k - 1) * DEFAULTS.coupeDoorOverlap) / k);
+    addPart({ name: 'Наполнение двери купе', material: facade.id, length: round1(doorH - DEFAULTS.coupeFillHeightDeduct), width: round1(doorW - DEFAULTS.coupeFillWidthDeduct), qty: k });
+    addHw('coupeDoorKit', k, `дверь ${doorH}×${doorW} мм`);
+    const railM = Math.ceil(innerW / 100) / 10;
+    addHw('coupeRailTop', railM);
+    addHw('coupeRailBottom', railM);
+    if (doorW > 1100) warnings.push(`Двери купе шире 1100 мм (${doorW} мм): добавьте дверь`);
+    if (doorW < 450) warnings.push(`Двери купе уже 450 мм (${doorW} мм): уберите дверь`);
+    for (let j = 0; j < k; j++) {
+      layout.push({ kind: 'slide', x: t + j * (doorW - DEFAULTS.coupeDoorOverlap), y: y0 + DEFAULTS.coupeDoorHeightGap / 2, w: doorW, h: doorH, track: j % 2 });
+    }
+  }
 
   return {
     spec,

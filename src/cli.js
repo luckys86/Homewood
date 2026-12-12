@@ -3,7 +3,7 @@
 // Использование: node src/cli.js examples/wardrobe.json [--json result.json]
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { calculate, SpecError } from './core/index.js';
+import { calculate, SpecError, PRODUCT_TYPES, MOUNTS } from './core/index.js';
 
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--json');
@@ -19,7 +19,7 @@ try {
   const r = calculate(spec);
   const fmt = (n) => n.toLocaleString('ru-RU');
 
-  console.log(`\n${r.spec.name}: ${r.spec.width}×${r.spec.height}×${r.spec.depth} мм, секций: ${r.spec.columns.length}\n`);
+  console.log(`\n${r.spec.name} (${PRODUCT_TYPES[r.spec.type].name}, ${MOUNTS[r.spec.mount].toLowerCase()}): ${r.spec.width}×${r.spec.height}×${r.spec.depth} мм, секций: ${r.spec.columns.length}\n`);
   console.log('Раскрой:');
   for (const c of r.cutting) {
     console.log(`  ${c.materialName}: листов ${c.sheets.length} (${c.sheets.map((s) => s.usage + '%').join(', ')}), площадь деталей ${c.partsArea} м²`);

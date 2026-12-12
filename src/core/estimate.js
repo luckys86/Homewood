@@ -33,7 +33,7 @@ export function estimate({ cutting, edges, hardware }) {
   }
   for (const h of hardware) {
     const name = h.note ? `${h.name}, ${h.note}` : h.name;
-    lines.push({ group: 'Фурнитура', name, unit: h.unit, qty: h.qty, price: h.price, total: h.qty * h.price });
+    lines.push({ group: 'Фурнитура', name, unit: h.unit, qty: h.qty, price: h.price, total: Math.round(h.qty * h.price) });
   }
   const total = lines.reduce((s, l) => s + l.total, 0);
   return { lines, total };

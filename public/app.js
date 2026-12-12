@@ -1,4 +1,4 @@
-import { calculate, MATERIALS, DEFAULTS } from '/core/index.js';
+import { calculate, MATERIALS, DEFAULTS, PRODUCT_TYPES, MOUNTS } from '/core/index.js';
 
 const STORAGE_KEY = 'homewood:project';
 const editor = document.getElementById('editor');
@@ -15,6 +15,33 @@ let lastResult = null;
 for (const name of ['bodyMaterial', 'facadeMaterial', 'backMaterial']) {
   const sel = editor.querySelector(`[name=${name}]`);
   for (const m of Object.values(MATERIALS)) sel.add(new Option(m.name, m.id));
+}
+for (const t of Object.values(PRODUCT_TYPES)) editor.querySelector('[name=type]').add(new Option(t.name, t.id));
+for (const [id, name] of Object.entries(MOUNTS)) editor.querySelector('[name=mount]').add(new Option(name, id));
+
+const field = (n) => editor.querySelector(`[name=${n}]`);
+
+// Поля, которые зависят от типа изделия и способа установки
+function syncForm() {
+  const type = PRODUCT_TYPES[field('type').value];
+  editor.classList.toggle('sliding', type.sliding);
+  const wall = field('mount').value === 'wall';
+  field('plinth').disabled = wall;
+  if (wall) field('plinth').value = 0;
+}
+
+// Новый тип изделия: стартовые размеры и секции этого типа, материалы остаются
+function applyType(typeId) {
+  const t = PRODUCT_TYPES[typeId];
+  loadSpec({
+    type: typeId,
+    name: t.name,
+    ...t.defaults,
+    bodyMaterial: field('bodyMaterial').value,
+    facadeMaterial: field('facadeMaterial').value,
+    backMaterial: field('backMaterial').value,
+    facadeGap: Number(field('facadeGap').value),
+  });
 }
 
 function addColumn(data = {}) {
@@ -42,8 +69,11 @@ function renumber() {
 
 function readSpec() {
   const val = (n) => editor.querySelector(`[name=${n}]`).value;
+  const sliding = PRODUCT_TYPES[val('type')].sliding;
   return {
+    type: val('type'),
     name: val('name'),
+    mount: val('mount'),
     width: Number(val('width')),
     height: Number(val('height')),
     depth: Number(val('depth')),
@@ -52,6 +82,7 @@ function readSpec() {
     bodyMaterial: val('bodyMaterial'),
     facadeMaterial: val('facadeMaterial'),
     backMaterial: val('backMaterial'),
+    ...(sliding ? { slidingDoors: Number(val('slidingDoors')) } : {}),
     columns: [...columnsEl.children].map((c) => ({
       shelves: Number(c.querySelector('[name=shelves]').value),
       drawers: Number(c.querySelector('[name=drawers]').value),
@@ -63,15 +94,20 @@ function readSpec() {
 }
 
 function loadSpec(input) {
+  const type = PRODUCT_TYPES[input.type] || PRODUCT_TYPES.wardrobe;
   const spec = {
     plinth: DEFAULTS.plinth,
     facadeGap: DEFAULTS.facadeGap,
     bodyMaterial: DEFAULTS.bodyMaterial,
     facadeMaterial: DEFAULTS.facadeMaterial,
     backMaterial: DEFAULTS.backMaterial,
+    slidingDoors: 2,
+    name: type.name,
+    ...type.defaults,
     ...input,
+    type: type.id,
   };
-  for (const k of ['name', 'width', 'height', 'depth', 'plinth', 'facadeGap', 'bodyMaterial', 'facadeMaterial', 'backMaterial']) {
+  for (const k of ['type', 'name', 'mount', 'width', 'height', 'depth', 'plinth', 'facadeGap', 'slidingDoors', 'bodyMaterial', 'facadeMaterial', 'backMaterial']) {
     if (spec[k] !== undefined) editor.querySelector(`[name=${k}]`).value = spec[k];
   }
   columnsEl.innerHTML = '';
@@ -82,6 +118,7 @@ function loadSpec(input) {
 // ---------- расчёт и отрисовка ----------
 
 function update() {
+  syncForm();
   const spec = readSpec();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(spec));
   try {
@@ -109,6 +146,11 @@ function renderDrawing(r) {
   for (const e of r.layout) {
     if (e.kind === 'rod') {
       out.push(`<line class="rod" x1="${e.x + 10}" y1="${flip(e)}" x2="${e.x + e.w - 10}" y2="${flip(e)}"/>`);
+    } else if (e.kind === 'slide') {
+      if (!showFacades) continue;
+      const y = flip(e);
+      out.push(`<rect class="slide ${e.track ? 'back' : ''}" x="${e.x}" y="${y}" width="${e.w}" height="${e.h}"/>`);
+      out.push(`<rect class="slide-profile" x="${e.x}" y="${y}" width="26" height="${e.h}"/><rect class="slide-profile" x="${e.x + e.w - 26}" y="${y}" width="26" height="${e.h}"/>`);
     } else if (e.kind === 'door' || e.kind === 'drawer') {
       if (!showFacades) continue;
       const y = flip(e);
@@ -165,7 +207,7 @@ function renderCost(r) {
 
 // ---------- события ----------
 
-editor.addEventListener('input', update);
+editor.addEventListener('input', (e) => (e.target.name === 'type' ? applyType(e.target.value) : update()));
 $('show-facades').addEventListener('change', () => lastResult && renderDrawing(lastResult));
 $('btn-add-col').addEventListener('click', () => {
   addColumn({ shelves: 3 });
@@ -206,10 +248,4 @@ $('file-open').addEventListener('change', async (e) => {
 // ---------- старт ----------
 
 const saved = localStorage.getItem(STORAGE_KEY);
-loadSpec(saved ? JSON.parse(saved) : {
-  name: 'Шкаф',
-  width: 1200,
-  height: 2100,
-  depth: 550,
-  columns: [{ shelves: 2, rod: true, doors: 1 }, { shelves: 3, drawers: 2, doors: 1 }],
-});
+loadSpec(saved ? JSON.parse(saved) : { type: 'wardrobe' });

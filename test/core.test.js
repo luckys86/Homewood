@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCabinet, calculate, packMaterial, SpecError, MATERIALS } from '../src/core/index.js';
+import { buildCabinet, calculate, packMaterial, SpecError, MATERIALS, PRODUCT_TYPES } from '../src/core/index.js';
 
 const find = (r, name) => r.parts.find((p) => p.name === name);
 
@@ -94,4 +94,55 @@ test('широкая задняя стенка делится на части', 
   assert.equal(back.width, (2400 - 4) / 2);
   assert.ok(r.warnings.some((w) => w.includes('Задняя стенка')));
   assert.throws(() => buildCabinet({ width: 2900, height: 2000, depth: 500 }), /Ширина/);
+});
+
+test('все типы изделий считаются со стартовыми параметрами', () => {
+  for (const id of Object.keys(PRODUCT_TYPES)) {
+    const r = calculate({ type: id });
+    assert.equal(r.spec.type, id);
+    assert.ok(r.cost.total > 0, id);
+    assert.ok(r.cutting.every((c) => c.unplaced.length === 0), id);
+  }
+  assert.throws(() => buildCabinet({ type: 'стол' }), /тип изделия/);
+});
+
+test('шкаф-купе: раздвижные двери, наполнение отодвинуто от фасада', () => {
+  const r = buildCabinet({ type: 'coupe', width: 1800, height: 2400, depth: 600, plinth: 80, slidingDoors: 2, columns: [{ shelves: 2, doors: 2 }, { shelves: 3 }] });
+  assert.equal(r.hardware.find((h) => h.code === 'hinge'), undefined);
+  assert.equal(find(r, 'Дверь'), undefined);
+  const innerW = 1800 - 32;
+  const doorW = (innerW + 26) / 2;
+  assert.equal(r.hardware.find((h) => h.code === 'coupeDoorKit').qty, 2);
+  assert.equal(r.hardware.find((h) => h.code === 'coupeRailTop').qty, 1.8);
+  assert.equal(find(r, 'Наполнение двери купе').width, doorW - 30);
+  assert.equal(find(r, 'Перегородка').width, 600 - 100);
+  assert.equal(find(r, 'Полка').width, 600 - 100 - 10);
+  assert.equal(find(r, 'Боковина').width, 600);
+  assert.equal(r.layout.filter((e) => e.kind === 'slide').length, 2);
+  assert.throws(() => buildCabinet({ type: 'coupe', slidingDoors: 1 }), /купе/);
+});
+
+test('тумба СУ: царги вместо крышки, без задней стенки, подвесная', () => {
+  const r = buildCabinet({ type: 'vanity', width: 600, height: 550, depth: 450, plinth: 80 });
+  assert.equal(find(r, 'Крышка'), undefined);
+  assert.equal(find(r, 'Задняя стенка'), undefined);
+  assert.equal(find(r, 'Цоколь'), undefined, 'подвесная — цоколь не нужен');
+  assert.equal(r.spec.plinth, 0);
+  assert.equal(find(r, 'Царга передняя').width, 100);
+  assert.equal(find(r, 'Царга задняя').length, 600 - 32);
+  assert.equal(r.hardware.find((h) => h.code === 'hanger').qty, 2);
+  assert.equal(find(r, 'Дверь').length, 550 - 3);
+});
+
+test('шкаф над инсталляцией и тумба ТВ', () => {
+  const inst = buildCabinet({ type: 'installation' });
+  assert.equal(inst.spec.mount, 'wall');
+  assert.equal(find(inst, 'Боковина').width, 200);
+  assert.ok(find(inst, 'Задняя стенка'));
+  const tv = buildCabinet({ type: 'tv' });
+  assert.equal(tv.spec.mount, 'floor');
+  assert.equal(find(tv, 'Цоколь').width, 60);
+  assert.equal(tv.hardware.find((h) => h.code === 'hanger'), undefined);
+  const tvWall = buildCabinet({ type: 'tv', mount: 'wall' });
+  assert.equal(find(tvWall, 'Цоколь'), undefined);
 });

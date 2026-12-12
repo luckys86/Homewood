@@ -20,7 +20,8 @@
   <main>
     <aside id="editor">
       <section>
-        <h2>Корпус</h2>
+        <h2>Изделие</h2>
+        <label>Тип изделия <select name="type"></select></label>
         <label>Название <input name="name" value="Шкаф"></label>
         <div class="row">
           <label>Ширина, мм <input name="width" type="number" value="1200" step="10"></label>
@@ -28,9 +29,11 @@
           <label>Глубина, мм <input name="depth" type="number" value="550" step="10"></label>
         </div>
         <div class="row">
+          <label>Установка <select name="mount"></select></label>
           <label>Цоколь, мм <input name="plinth" type="number" value="80" step="10"></label>
           <label>Зазор фасадов <input name="facadeGap" type="number" value="3" step="0.5"></label>
         </div>
+        <label class="sliding-only">Дверей купе <input name="slidingDoors" type="number" min="2" max="6" value="2"></label>
         <label>Корпус <select name="bodyMaterial"></select></label>
         <label>Фасады <select name="facadeMaterial"></select></label>
         <label>Задняя стенка <select name="backMaterial"></select></label>
@@ -69,7 +72,7 @@
         <label>Выс. ящика <input name="drawerHeight" type="number" min="100" max="600" step="10" value="200"></label>
       </div>
       <div class="row">
-        <label>Двери
+        <label class="hinged-only">Двери
           <select name="doors"><option value="0">нет</option><option value="1" selected>1</option><option value="2">2</option></select>
         </label>
         <label class="inline"><input name="rod" type="checkbox"> штанга</label>
