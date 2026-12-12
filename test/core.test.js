@@ -32,3 +32,16 @@ test('лишние ответы отбрасываются', () => {
   const clean = cleanAnswers('vanity', { ...full, rightWallLength: 500, junk: 1 });
   assert.deepEqual(clean, full);
 });
+
+test('тумба СУ: вопросы по размерам тумбы', () => {
+  const sizes = getType('vanity').sections.find((s) => s.id === 'vanitySize');
+  assert.deepEqual(sizes.questions.map((q) => q.id), ['heightFromFloor', 'cabinetHeight', 'cabinetDepth']);
+  assert.equal(getType('wardrobe').sections.find((s) => s.id === 'vanitySize'), undefined, 'у других типов этих вопросов нет');
+
+  const ok = { ...full, heightFromFloor: 300, cabinetHeight: 500, cabinetDepth: 450 };
+  assert.deepEqual(validateAnswers('vanity', ok), {});
+  assert.deepEqual(validateAnswers('vanity', { ...ok, heightFromFloor: 0 }), {}, '0 — напольная тумба');
+  assert.match(validateAnswers('vanity', { ...ok, cabinetDepth: 100 }).cabinetDepth, /От 200/);
+  assert.match(validateAnswers('vanity', { ...ok, cabinetHeight: undefined }).cabinetHeight, /Укажите/);
+  assert.match(validateAnswers('vanity', { ...ok, roomHeight: 1500, heightFromFloor: 1200, cabinetHeight: 400 }).cabinetHeight, /высоту помещения/);
+});

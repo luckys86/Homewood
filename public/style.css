@@ -97,6 +97,11 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .plan .open { stroke: var(--muted); stroke-dasharray: 30 20; stroke-width: 6; }
 .plan text { fill: var(--ink); }
 .plan text.muted { fill: var(--muted); }
+.plan .cabinet { fill: #e8d3b4; stroke: var(--wall); stroke-width: 4; }
+.plan .floor { stroke: var(--wall); stroke-width: 8; }
+.plan .dim { stroke: var(--muted); stroke-width: 3; }
+.plan[hidden] { display: none; }
+.figures { display: flex; flex-direction: column; gap: 12px; }
 .plan figcaption { font-size: 12px; color: var(--muted); text-align: center; margin-top: 4px; }
 
 .nav { display: flex; justify-content: space-between; margin-top: 20px; gap: 8px; }

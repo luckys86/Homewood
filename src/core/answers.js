@@ -14,6 +14,7 @@ export function validateAnswers(typeId, answers = {}) {
   if (!type) return { type: 'Выберите тип изделия' };
   const errors = {};
   for (const section of type.sections) {
+    const before = Object.keys(errors).length;
     for (const q of section.questions) {
       if (!isAsked(q, answers)) continue;
       const v = answers[q.id];
@@ -24,6 +25,10 @@ export function validateAnswers(typeId, answers = {}) {
         else if (!Number.isFinite(v)) errors[q.id] = 'Нужно число';
         else if (v < q.min || v > q.max) errors[q.id] = `От ${q.min} до ${q.max} мм`;
       }
+    }
+    // связи между ответами проверяем, когда сами ответы раздела верны
+    if (section.checks && Object.keys(errors).length === before) {
+      for (const [id, text] of Object.entries(section.checks(answers))) errors[id] ??= text;
     }
   }
   return errors;

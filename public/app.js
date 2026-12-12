@@ -79,7 +79,13 @@ function renderSection(section) {
     .map((q) => questionHtml(q, state.answers[q.id], errors[q.id]))
     .join('');
   $('btn-next').textContent = state.step === type.sections.length ? 'К итогу' : 'Далее';
-  renderPlan($('plan'));
+  renderFigure($('plan'), section.figure);
+}
+
+function renderFigure(el, figure) {
+  el.hidden = !figure;
+  if (figure === 'plan') renderPlan(el);
+  else if (figure === 'side') renderSide(el);
 }
 
 function questionHtml(q, value, error) {
@@ -105,13 +111,16 @@ $('questions').addEventListener('input', (e) => {
     renderSection(section);
   } else {
     if (showErrors) {
-      const err = sectionErrors(section)[name];
-      const field = e.target.closest('.q');
-      field.classList.toggle('invalid', Boolean(err));
-      field.querySelector('.field-error')?.remove();
-      if (err) field.insertAdjacentHTML('beforeend', `<div class="field-error">${esc(err)}</div>`);
+      // ошибка может относиться и к другому полю (проверка связи ответов)
+      const errors = sectionErrors(section);
+      for (const field of $('questions').querySelectorAll('.q')) {
+        const id = field.querySelector('[name]').name;
+        field.classList.toggle('invalid', Boolean(errors[id]));
+        field.querySelector('.field-error')?.remove();
+        if (errors[id]) field.insertAdjacentHTML('beforeend', `<div class="field-error">${esc(errors[id])}</div>`);
+      }
     }
-    renderPlan($('plan'));
+    renderFigure($('plan'), section.figure);
   }
   save();
 });
@@ -151,7 +160,9 @@ function renderSummary() {
     }
   }
   $('summary').innerHTML = rows.join('');
-  renderPlan($('plan-summary'));
+  const figures = [...new Set(type.sections.map((s) => s.figure).filter(Boolean))];
+  $('figures-summary').innerHTML = figures.map(() => '<figure class="plan"></figure>').join('');
+  figures.forEach((f, i) => renderFigure($('figures-summary').children[i], f));
 }
 
 $('btn-edit').addEventListener('click', () => {
@@ -216,6 +227,46 @@ function renderPlan(el) {
 
   el.innerHTML = `<svg viewBox="${-m} ${-m} ${W + 2 * m} ${depth + 1.5 * m}" xmlns="http://www.w3.org/2000/svg">${svg.join('')}</svg>
     <figcaption>План помещения, вид сверху, мм</figcaption>`;
+}
+
+// ---------- тумба на стене (вид сбоку) ----------
+
+function renderSide(el) {
+  const a = state.answers;
+  const ok = (v, min) => Number.isFinite(v) && v >= min;
+  const RH = ok(a.roomHeight, 1500) ? a.roomHeight : 2700;
+  const F = ok(a.heightFromFloor, 0) ? a.heightFromFloor : 0;
+  const H = ok(a.cabinetHeight, 200) ? a.cabinetHeight : 500;
+  const D = ok(a.cabinetDepth, 200) ? a.cabinetDepth : 450;
+  // показываем нижнюю часть стены: до верха тумбы с запасом
+  const viewH = Math.min(RH, Math.max(F + H + 400, 1200));
+  const viewW = Math.max(D + 500, 900);
+  const fs = viewH / 24;
+  const wall = fs * 0.6;
+  const m = fs * 3.4;
+  const y = (h) => viewH - h; // высота от пола → координата SVG
+  const svg = [];
+  const text = (x, yy, t, opts = '') => svg.push(`<text x="${x}" y="${yy}" style="font-size:${fs}px" text-anchor="middle" ${opts}>${t}</text>`);
+  const dim = (x1, y1, x2, y2) => svg.push(`<line class="dim" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+
+  svg.push(`<rect class="wall" x="${-wall}" y="0" width="${wall}" height="${viewH}"/>`); // стена
+  svg.push(`<line class="floor" x1="${-wall}" y1="${viewH}" x2="${viewW}" y2="${viewH}"/>`); // пол
+  svg.push(`<rect class="cabinet" x="0" y="${y(F + H)}" width="${D}" height="${H}"/>`);
+
+  // размеры: высота от пола и высота тумбы — справа, глубина — сверху
+  const dx = D + fs * 1.2;
+  const show = (v, min) => (ok(v, min) ? fmt(v) : '?');
+  if (F > 0 || a.heightFromFloor === 0) {
+    dim(dx, y(0), dx, y(F));
+    text(dx + fs * 1.1, y(F / 2), show(a.heightFromFloor, 0), `transform="rotate(-90 ${dx + fs * 1.1} ${y(F / 2)})" dominant-baseline="middle"`);
+  }
+  dim(dx, y(F), dx, y(F + H));
+  text(dx + fs * 1.1, y(F + H / 2), show(a.cabinetHeight, 200), `transform="rotate(-90 ${dx + fs * 1.1} ${y(F + H / 2)})" dominant-baseline="middle"`);
+  dim(0, y(F + H) - fs * 0.8, D, y(F + H) - fs * 0.8);
+  text(D / 2, y(F + H) - fs * 1.3, show(a.cabinetDepth, 200));
+
+  el.innerHTML = `<svg viewBox="${-m} ${-fs} ${viewW + m} ${viewH + fs * 2}" xmlns="http://www.w3.org/2000/svg">${svg.join('')}</svg>
+    <figcaption>Тумба на стене, вид сбоку, мм</figcaption>`;
 }
 
 // ---------- иконки типов ----------
