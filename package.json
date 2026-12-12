@@ -1,16 +1,12 @@
 {
   "name": "homewood",
   "version": "0.1.0",
-  "description": "Проектирование корпусной мебели: кромка, фурнитура, раскрой листов и смета",
+  "description": "Проектирование корпусной мебели: пошаговые вопросы по типу изделия",
   "type": "module",
   "main": "src/core/index.js",
-  "bin": {
-    "homewood": "src/cli.js"
-  },
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "cli": "node src/cli.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {

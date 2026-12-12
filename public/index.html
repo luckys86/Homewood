@@ -10,76 +10,50 @@
   <header>
     <h1>Homewood</h1>
     <span class="subtitle">проектирование корпусной мебели</span>
-    <div class="actions">
-      <button id="btn-save" type="button">Сохранить проект</button>
-      <label class="btn">Открыть проект<input id="file-open" type="file" accept=".json,application/json" hidden></label>
-      <button id="btn-print" type="button">Печать</button>
-    </div>
+    <button id="btn-reset" type="button" class="link" hidden>Начать заново</button>
   </header>
 
   <main>
-    <aside id="editor">
-      <section>
-        <h2>Изделие</h2>
-        <label>Тип изделия <select name="type"></select></label>
-        <label>Название <input name="name" value="Шкаф"></label>
-        <div class="row">
-          <label>Ширина, мм <input name="width" type="number" value="1200" step="10"></label>
-          <label>Высота, мм <input name="height" type="number" value="2100" step="10"></label>
-          <label>Глубина, мм <input name="depth" type="number" value="550" step="10"></label>
-        </div>
-        <div class="row">
-          <label>Установка <select name="mount"></select></label>
-          <label>Цоколь, мм <input name="plinth" type="number" value="80" step="10"></label>
-          <label>Зазор фасадов <input name="facadeGap" type="number" value="3" step="0.5"></label>
-        </div>
-        <label class="sliding-only">Дверей купе <input name="slidingDoors" type="number" min="2" max="6" value="2"></label>
-        <label>Корпус <select name="bodyMaterial"></select></label>
-        <label>Фасады <select name="facadeMaterial"></select></label>
-        <label>Задняя стенка <select name="backMaterial"></select></label>
-      </section>
+    <ol id="steps" class="steps"></ol>
 
-      <section>
-        <h2>Секции <button id="btn-add-col" type="button" class="small">+ секция</button></h2>
-        <div id="columns"></div>
-      </section>
-    </aside>
+    <!-- Шаг 1: тип изделия -->
+    <section id="step-type" class="card">
+      <h2>Что проектируем?</h2>
+      <div id="types" class="types"></div>
+    </section>
 
-    <section id="view">
-      <div class="drawing-head">
-        <h2>Вид спереди</h2>
-        <label class="inline"><input id="show-facades" type="checkbox" checked> фасады</label>
+    <!-- Шаги с вопросами выбранного типа -->
+    <section id="step-questions" class="card" hidden>
+      <div class="card-head">
+        <h2 id="section-title"></h2>
+        <span id="type-badge" class="badge"></span>
       </div>
-      <div id="drawing"></div>
-      <div id="warnings"></div>
-      <div id="error" class="error" hidden></div>
+      <div class="split">
+        <form id="questions" novalidate></form>
+        <figure id="plan" class="plan"></figure>
+      </div>
+      <div class="nav">
+        <button id="btn-back" type="button">Назад</button>
+        <button id="btn-next" type="button" class="primary">Далее</button>
+      </div>
+    </section>
 
-      <nav class="tabs">
-        <button data-tab="cutting" class="active">Раскрой</button>
-        <button data-tab="cost">Смета</button>
-      </nav>
-      <div id="tab-cutting" class="tab"></div>
-      <div id="tab-cost" class="tab" hidden></div>
+    <!-- Итог -->
+    <section id="step-summary" class="card" hidden>
+      <div class="card-head">
+        <h2>Итог</h2>
+        <span id="summary-badge" class="badge"></span>
+      </div>
+      <div class="split">
+        <dl id="summary"></dl>
+        <figure id="plan-summary" class="plan"></figure>
+      </div>
+      <div class="nav">
+        <button id="btn-edit" type="button">Изменить ответы</button>
+        <button id="btn-save" type="button">Сохранить в файл</button>
+      </div>
     </section>
   </main>
-
-  <template id="column-tpl">
-    <fieldset class="column">
-      <legend></legend>
-      <div class="row">
-        <label>Полки <input name="shelves" type="number" min="0" max="20" value="3"></label>
-        <label>Ящики <input name="drawers" type="number" min="0" max="10" value="0"></label>
-        <label>Выс. ящика <input name="drawerHeight" type="number" min="100" max="600" step="10" value="200"></label>
-      </div>
-      <div class="row">
-        <label class="hinged-only">Двери
-          <select name="doors"><option value="0">нет</option><option value="1" selected>1</option><option value="2">2</option></select>
-        </label>
-        <label class="inline"><input name="rod" type="checkbox"> штанга</label>
-        <button type="button" class="small remove">удалить</button>
-      </div>
-    </fieldset>
-  </template>
 
   <script type="module" src="/app.js"></script>
 </body>
