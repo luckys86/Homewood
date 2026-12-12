@@ -4,13 +4,25 @@ import { getType } from './types.js';
 import { gridError } from './facades.js';
 import { utilitiesError } from './utilities.js';
 
-// Условие showIf: { id: значение } — ответ равен значению; { id: { gt: n } } — ответ больше n.
+// Условие showIf: { id: значение } — ответ равен значению; { id: [a, b] } — один из;
+// { id: { gt: n } } — ответ больше n.
 function matches(cond, answers) {
   return Object.entries(cond).every(([id, want]) => {
     const v = answers[id];
+    if (Array.isArray(want)) return want.includes(v);
     if (want && typeof want === 'object') return 'gt' in want ? Number.isFinite(v) && v > want.gt : false;
     return v === want;
   });
+}
+
+/** Ссылка http или https. */
+export function isHttpUrl(s) {
+  try {
+    const u = new URL(String(s).trim());
+    return (u.protocol === 'http:' || u.protocol === 'https:') && Boolean(u.hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** Задаётся ли вопрос (или раздел) при текущих ответах. */
@@ -44,6 +56,17 @@ export function validateAnswers(typeId, answers = {}) {
       } else if (q.kind === 'text') {
         if (!String(v ?? '').trim()) errors[q.id] = 'Заполните поле';
         else if (String(v).length > q.maxLength) errors[q.id] = `Не длиннее ${q.maxLength} символов`;
+      } else if (q.kind === 'url') {
+        if (!String(v ?? '').trim()) errors[q.id] = 'Вставьте ссылку';
+        else if (!isHttpUrl(v)) errors[q.id] = 'Нужна ссылка вида https://…';
+      } else if (q.kind === 'images') {
+        // изображения необязательны; проверяем только описание файлов
+        if (v === undefined) continue;
+        if (!Array.isArray(v)) errors[q.id] = 'Некорректный список изображений';
+        else if (v.length > q.maxItems) errors[q.id] = `Не больше ${q.maxItems} изображений`;
+        else if (v.some((img) => typeof img?.id !== 'string' || typeof img?.name !== 'string' || !String(img?.type).startsWith('image/'))) {
+          errors[q.id] = 'Можно добавлять только изображения';
+        }
       } else if (q.kind === 'facadeGrid') {
         const err = gridError(v, q);
         if (err) errors[q.id] = err;

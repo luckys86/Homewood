@@ -1,4 +1,5 @@
-import { PRODUCT_TYPES, getType, isAsked, visibleSections, validateAnswers, cleanAnswers, UTILITY_KINDS, utilityName, newUtility, describeUtility, CELL_NAMES, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '/core/index.js';
+import { putImage, deleteImage, clearImages, imageUrl, forgetUrl, forgetAllUrls, getImage, blobToDataUrl } from '/images.js';
+import { PRODUCT_TYPES, getType, isHttpUrl, isAsked, visibleSections, validateAnswers, cleanAnswers, UTILITY_KINDS, utilityName, newUtility, describeUtility, CELL_NAMES, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '/core/index.js';
 
 const STORAGE_KEY = 'homewood:draft';
 const $ = (id) => document.getElementById(id);
@@ -59,7 +60,10 @@ function renderTypes() {
 $('types').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-type]');
   if (!btn) return;
-  if (btn.dataset.type !== state.type) state.answers = {};
+  if (btn.dataset.type !== state.type) {
+    state.answers = {};
+    dropAllImages();
+  }
   state.type = btn.dataset.type;
   state.step = 1;
   showErrors = false;
@@ -87,6 +91,7 @@ function renderSection(section) {
     .filter((q) => isAsked(q, state.answers))
     .map((q) => questionHtml(q, state.answers[q.id], errors[q.id]))
     .join('');
+  hydrateImages($('questions'));
   $('btn-next').textContent = state.step === sections().length ? 'К итогу' : 'Далее';
   renderFigure($('plan'), section.figure);
 }
@@ -114,6 +119,11 @@ function questionHtml(q, value, error) {
     return `<label class="${cls}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
       <input name="${q.id}" type="text" data-kind="text" maxlength="${q.maxLength}" value="${esc(value ?? '')}">${err}</label>`;
   }
+  if (q.kind === 'url') {
+    return `<label class="${cls}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
+      <input name="${q.id}" type="url" inputmode="url" data-kind="text" placeholder="https://" value="${esc(value ?? '')}">${err}</label>`;
+  }
+  if (q.kind === 'images') return imagesHtml(q, value ?? [], error);
   if (q.kind === 'yesno') {
     const opt = (v, label) => `<label class="choice"><input type="radio" name="${q.id}" value="${v}" data-kind="yesno" ${value === v ? 'checked' : ''}><span>${label}</span></label>`;
     return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>${hint}
@@ -122,6 +132,101 @@ function questionHtml(q, value, error) {
   return `<label class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
     <input name="${q.id}" type="number" inputmode="numeric" min="${q.min}" max="${q.max}" step="1" value="${value ?? ''}" placeholder="${q.min}–${q.max}">${err}</label>`;
 }
+
+// Изображения: добавление файлом или перетаскиванием, миниатюры с удалением
+const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
+let imageNotice = ''; // сообщение о пропущенных файлах, показывается под полем до следующей перерисовки
+
+function thumbsHtml(list, removable) {
+  return list
+    .map((img, i) => `<figure class="thumb">
+      <a data-img-link="${esc(img.id)}" target="_blank" rel="noopener" title="${esc(img.name)}"><img data-img="${esc(img.id)}" alt="${esc(img.name)}"></a>
+      <figcaption>${esc(img.name)}</figcaption>
+      ${removable ? `<button type="button" class="thumb-remove" data-img-remove="${i}" aria-label="Удалить ${esc(img.name)}">×</button>` : ''}
+    </figure>`)
+    .join('');
+}
+
+function imagesHtml(q, list, error) {
+  const err = error ? `<div class="field-error">${esc(error)}</div>` : '';
+  const notice = imageNotice ? `<div class="field-error">${esc(imageNotice)}</div>` : '';
+  imageNotice = '';
+  const add = list.length < q.maxItems
+    ? `<label class="dropzone" data-drop="${q.id}"><input type="file" accept="image/*" multiple data-images="${q.id}">
+        <span>Добавить изображения</span><small>или перетащите файлы сюда</small></label>`
+    : '';
+  return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>
+    ${q.hint ? `<small>${esc(q.hint)}</small>` : ''}<div class="thumbs">${thumbsHtml(list, true)}</div>${add}${notice}${err}</fieldset>`;
+}
+
+async function hydrateImages(root) {
+  for (const img of root.querySelectorAll('img[data-img]')) {
+    const url = await imageUrl(img.dataset.img);
+    if (!url) {
+      img.closest('.thumb').classList.add('missing');
+      continue;
+    }
+    img.src = url;
+    img.closest('a').href = url;
+  }
+}
+
+async function addImages(qid, files) {
+  const q = currentSection().questions.find((x) => x.id === qid);
+  const list = [...(state.answers[qid] ?? [])];
+  const skipped = [];
+  for (const file of files) {
+    if (!file.type.startsWith('image/')) skipped.push(`${file.name}: не изображение`);
+    else if (file.size > MAX_IMAGE_SIZE) skipped.push(`${file.name}: больше 15 МБ`);
+    else if (list.length >= q.maxItems) skipped.push(`${file.name}: не больше ${q.maxItems} изображений`);
+    else {
+      const id = `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      try {
+        await putImage(id, file);
+        list.push({ id, name: file.name, type: file.type, size: file.size });
+      } catch {
+        skipped.push(`${file.name}: не удалось сохранить в браузере`);
+      }
+    }
+  }
+  state.answers[qid] = list;
+  imageNotice = skipped.length ? `Не добавлены: ${skipped.join('; ')}` : '';
+  renderSection(currentSection());
+  save();
+}
+
+$('questions').addEventListener('change', (e) => {
+  const qid = e.target.dataset.images;
+  if (!qid) return;
+  addImages(qid, [...e.target.files]);
+});
+
+$('questions').addEventListener('dragover', (e) => {
+  const zone = e.target.closest('[data-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  zone.classList.add('over');
+});
+$('questions').addEventListener('dragleave', (e) => e.target.closest('[data-drop]')?.classList.remove('over'));
+$('questions').addEventListener('drop', (e) => {
+  const zone = e.target.closest('[data-drop]');
+  if (!zone) return;
+  e.preventDefault();
+  addImages(zone.dataset.drop, [...e.dataTransfer.files]);
+});
+
+$('questions').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-img-remove]');
+  if (!btn) return;
+  const qid = btn.closest('[data-q]').dataset.q;
+  const i = Number(btn.dataset.imgRemove);
+  const [img] = state.answers[qid].splice(i, 1);
+  deleteImage(img.id);
+  forgetUrl(img.id);
+  renderSection(currentSection());
+  save();
+  $('questions').querySelector(`[data-img-remove="${Math.min(i, state.answers[qid].length - 1)}"]`)?.focus();
+});
 
 // Коммуникации: список с видом и размерами до центра
 function utilitiesHtml(q, list, error) {
@@ -211,6 +316,7 @@ $('plan').addEventListener('click', (e) => {
 
 $('questions').addEventListener('input', (e) => {
   const el = e.target;
+  if (el.type === 'file') return; // файлы обрабатываются в change
   const section = currentSection();
   let rerender = false; // ответ влияет на набор полей — перерисовываем форму
   if (el.dataset.util !== undefined) {
@@ -286,6 +392,8 @@ function renderSummary() {
         q.kind === 'yesno' ? (v ? 'да' : 'нет')
         : q.kind === 'choice' ? esc(q.options.find((o) => o.id === v)?.name ?? '')
         : q.kind === 'text' ? esc(v)
+        : q.kind === 'url' ? (isHttpUrl(v) ? `<a href="${esc(v.trim())}" target="_blank" rel="noopener noreferrer">${esc(v.trim())}</a>` : esc(v))
+        : q.kind === 'images' ? (v?.length ? `<div class="thumbs">${thumbsHtml(v, false)}</div>` : 'нет')
         : q.kind === 'facadeGrid' ? describeGrid(v).split('; ').map(esc).join('<br>')
         : q.kind === 'utilities' ? (v.length ? v.map((u, i) => `${i + 1}. ${esc(describeUtility(u))}`).join('<br>') : 'нет')
         : `${fmt(v)} мм`;
@@ -293,6 +401,7 @@ function renderSummary() {
     }
   }
   $('summary').innerHTML = rows.join('');
+  hydrateImages($('summary'));
   const figures = [...new Set(sections().map((s) => s.figure).filter(Boolean))];
   $('figures-summary').innerHTML = figures.map(() => '<figure class="plan"></figure>').join('');
   figures.forEach((f, i) => renderFigure($('figures-summary').children[i], f));
@@ -303,9 +412,22 @@ $('btn-edit').addEventListener('click', () => {
   render();
 });
 
-$('btn-save').addEventListener('click', () => {
+// Изображения встраиваются в файл (data:), чтобы он был самодостаточным
+async function withImageData(answers) {
+  const out = { ...answers };
+  for (const [key, v] of Object.entries(out)) {
+    if (!Array.isArray(v) || !v.every((x) => x && typeof x.id === 'string' && String(x.type).startsWith('image/'))) continue;
+    out[key] = await Promise.all(v.map(async (img) => {
+      const blob = await getImage(img.id);
+      return { ...img, data: blob ? await blobToDataUrl(blob) : null };
+    }));
+  }
+  return out;
+}
+
+$('btn-save').addEventListener('click', async () => {
   const type = getType(state.type);
-  const data = { type: state.type, typeName: type.name, answers: cleanAnswers(state.type, state.answers) };
+  const data = { type: state.type, typeName: type.name, answers: await withImageData(cleanAnswers(state.type, state.answers)) };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   a.download = `${type.name}.json`;
@@ -317,8 +439,14 @@ $('btn-reset').addEventListener('click', () => {
   if (!confirm('Начать заново? Ответы будут удалены.')) return;
   state = { type: null, answers: {}, step: 0 };
   showErrors = false;
+  dropAllImages();
   render();
 });
+
+function dropAllImages() {
+  forgetAllUrls();
+  clearImages().catch(() => {});
+}
 
 // ---------- план помещения (вид сверху) ----------
 

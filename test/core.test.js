@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PRODUCT_TYPES, getType, isAsked, visibleSections, validateAnswers, cleanAnswers, UTILITY_KINDS, describeUtility, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '../src/core/index.js';
+import { PRODUCT_TYPES, getType, isHttpUrl, isAsked, visibleSections, validateAnswers, cleanAnswers, UTILITY_KINDS, describeUtility, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '../src/core/index.js';
 
 const full = { leftWall: true, leftWallLength: 600, backWallWidth: 2400, rightWall: false, roomHeight: 2700 };
 
@@ -38,7 +38,7 @@ test('тумба СУ: вопросы по размерам тумбы', () => {
   assert.deepEqual(sizes.questions.map((q) => q.id), ['heightFromFloor', 'cabinetWidth', 'cabinetHeight', 'countertopHeight', 'cabinetDepth']);
   assert.equal(getType('wardrobe').sections.find((s) => s.id === 'vanitySize'), undefined, 'у других типов этих вопросов нет');
 
-  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: [['facade']], mount: 'hangers', utilities: [] };
+  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: [['facade']], mount: 'hangers', utilities: [], sinkType: 'integrated' };
   assert.deepEqual(validateAnswers('vanity', ok), {});
   assert.deepEqual(validateAnswers('vanity', { ...ok, heightFromFloor: 0 }), {}, '0 — напольная тумба');
   assert.match(validateAnswers('vanity', { ...ok, cabinetDepth: 100 }).cabinetDepth, /От 200/);
@@ -57,7 +57,7 @@ test('тумба СУ: вопросы по размерам тумбы', () => {
 
 test('тумба СУ: разбивка по фасадам', () => {
   const grid = [['facade', 'facade'], ['none'], ['facade', 'none', 'facade']];
-  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 900, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: grid, mount: 'rail', utilities: [] };
+  const ok = { ...full, heightFromFloor: 300, cabinetWidth: 900, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: grid, mount: 'rail', utilities: [], sinkType: 'integrated' };
   assert.deepEqual(validateAnswers('vanity', ok), {}, 'разное количество по высоте и секции без фасада допустимы');
   assert.match(validateAnswers('vanity', { ...ok, facades: undefined }).facades, /Задайте/);
   assert.match(validateAnswers('vanity', { ...ok, facades: [[]] }).facades, /хотя бы одна/);
@@ -80,7 +80,7 @@ test('разбивка: изменение количества и ячеек', 
   assert.deepEqual(setColumns(g, 1), [['facade']]);
 });
 
-const vanity = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: [['facade']], mount: 'hangers', utilities: [] };
+const vanity = { ...full, heightFromFloor: 300, cabinetWidth: 800, cabinetHeight: 500, countertopHeight: 30, cabinetDepth: 450, facades: [['facade']], mount: 'hangers', utilities: [], sinkType: 'integrated' };
 
 test('тумба СУ: крепление — только у подвесной', () => {
   assert.deepEqual(validateAnswers('vanity', vanity), {});
@@ -91,7 +91,7 @@ test('тумба СУ: крепление — только у подвесной
   // напольная тумба: раздела «Крепление» нет, ответ на него отбрасывается
   const floor = { ...vanity, heightFromFloor: 0, mount: undefined };
   assert.deepEqual(validateAnswers('vanity', floor), {});
-  assert.deepEqual(visibleSections(getType('vanity'), floor).map((s) => s.id), ['walls', 'vanitySize', 'vanityFacades', 'utilities']);
+  assert.deepEqual(visibleSections(getType('vanity'), floor).map((s) => s.id), ['walls', 'vanitySize', 'vanitySink', 'vanityFacades', 'utilities']);
   assert.equal(cleanAnswers('vanity', { ...floor, mount: 'rail' }).mount, undefined);
 });
 
@@ -113,4 +113,21 @@ test('коммуникации: вид и размеры до центра', () 
   assert.match(err({ kind: 'socket', x: 1, y: 3000 }), /высоты помещения \(2700/);
   assert.match(err({ kind: 'газ', x: 1, y: 1 }), /выберите вид/);
   assert.equal(describeUtility(list[4]), 'Вывод под бойлер: 100 мм от левого края, 1800 мм от пола');
+});
+
+test('тумба СУ: мойка', () => {
+  const base = { ...vanity, countertopHeight: 30 };
+  const err = (a) => validateAnswers('vanity', { ...base, ...a });
+  assert.match(err({ sinkType: undefined }).sinkType, /Выберите/);
+  assert.deepEqual(err({ sinkType: 'integrated' }), {}, 'у мойки в столешнице ссылка не нужна');
+  assert.match(err({ sinkType: 'inset' }).sinkUrl, /Вставьте/);
+  assert.match(err({ sinkType: 'overlay', sinkUrl: 'мойка из магазина' }).sinkUrl, /https/);
+  assert.match(err({ sinkType: 'overlay', sinkUrl: 'javascript:alert(1)' }).sinkUrl, /https/);
+  assert.deepEqual(err({ sinkType: 'overlay', sinkUrl: 'https://example.com/sink-60' }), {});
+  const img = { id: 'a1', name: 'размеры.png', type: 'image/png', size: 1000 };
+  assert.deepEqual(err({ sinkType: 'inset', sinkUrl: 'https://example.com/s', sinkImages: [img, { ...img, id: 'a2' }] }), {});
+  assert.match(err({ sinkType: 'integrated', sinkImages: [{ ...img, type: 'application/pdf' }] }).sinkImages, /только изображения/);
+  assert.match(err({ sinkType: 'integrated', sinkImages: Array(11).fill(img) }).sinkImages, /Не больше 10/);
+  assert.equal(cleanAnswers('vanity', { ...base, sinkType: 'integrated', sinkUrl: 'https://x.ru' }).sinkUrl, undefined);
+  assert.equal(isHttpUrl('ftp://x.ru'), false);
 });
