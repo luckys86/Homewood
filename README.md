@@ -24,6 +24,24 @@ docker compose up -d --build
 Контейнер перезапускается автоматически (`restart: unless-stopped`) и имеет healthcheck.
 Обновление после `git pull` — та же команда; остановка — `docker compose down`.
 
+### Автодеплой (GitHub Actions)
+
+`.github/workflows/deploy.yml` при пуше в `main` (или вручную, Actions → Deploy → Run workflow)
+запускает тесты, копирует код на сервер по SSH и выполняет `docker compose up -d --build`.
+
+Секреты репозитория (Settings → Secrets and variables → Actions):
+
+| Секрет | Обязателен | Что это |
+|---|---|---|
+| `SSH_HOST` | да | IP или домен сервера |
+| `SSH_USER` | да | пользователь SSH, состоящий в группе `docker` |
+| `SSH_PRIVATE_KEY` | да | приватный ключ, публичная часть которого в `~/.ssh/authorized_keys` на сервере |
+| `SSH_PORT` | нет | порт SSH, по умолчанию 22 |
+| `DEPLOY_PATH` | нет | каталог на сервере, по умолчанию `/opt/homewood` |
+| `SSH_KNOWN_HOSTS` | нет | вывод `ssh-keyscan <host>`; без него ключ сервера берётся при каждом деплое |
+
+На сервере нужны Docker с плагином Compose и `curl`.
+
 Расчёт в консоли:
 
 ```bash
