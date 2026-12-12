@@ -33,13 +33,16 @@ const VANITY_SIZE = {
   figure: 'side',
   questions: [
     { id: 'heightFromFloor', kind: 'number', label: 'Высота от пола, мм', hint: 'от пола до низа тумбы; 0 — тумба стоит на полу', min: 0, max: 1200 },
+    { id: 'cabinetWidth', kind: 'number', label: 'Ширина тумбы, мм', min: 300, max: 2000 },
     { id: 'cabinetHeight', kind: 'number', label: 'Высота тумбы, мм', hint: 'без столешницы и раковины', min: 200, max: 1000 },
     { id: 'cabinetDepth', kind: 'number', label: 'Глубина тумбы, мм', hint: 'от стены до фасада', min: 200, max: 700 },
   ],
-  checks: (a) =>
-    a.heightFromFloor + a.cabinetHeight > a.roomHeight
-      ? { cabinetHeight: `Тумба выходит за высоту помещения (${a.roomHeight} мм)` }
-      : {},
+  checks: (a) => {
+    const errors = {};
+    if (a.cabinetWidth > a.backWallWidth) errors.cabinetWidth = `Тумба шире задней стены (${a.backWallWidth} мм)`;
+    if (a.heightFromFloor + a.cabinetHeight > a.roomHeight) errors.cabinetHeight = `Тумба выходит за высоту помещения (${a.roomHeight} мм)`;
+    return errors;
+  },
 };
 
 export const PRODUCT_TYPES = [
