@@ -248,6 +248,7 @@ $('questions').addEventListener('input', (e) => {
     }
     renderFigure($('plan'), section.figure);
   }
+  renderSteps(); // ответ может добавить или убрать шаг (например, «Крепление»)
   save();
 });
 
@@ -370,8 +371,10 @@ function renderSide(el) {
   const F = ok(a.heightFromFloor, 0) ? a.heightFromFloor : 0;
   const H = ok(a.cabinetHeight, 200) ? a.cabinetHeight : 500;
   const D = ok(a.cabinetDepth, 200) ? a.cabinetDepth : 450;
+  const T = ok(a.countertopHeight, 0) && a.countertopHeight <= 150 ? a.countertopHeight : 0; // столешница
+  const top = F + H + T;
   // показываем нижнюю часть стены: до верха тумбы с запасом
-  const viewH = Math.min(RH, Math.max(F + H + 400, 1200));
+  const viewH = Math.min(RH, Math.max(top + 400, 1200));
   const viewW = Math.max(D + 500, 900);
   const fs = viewH / 24;
   const wall = fs * 0.6;
@@ -384,6 +387,7 @@ function renderSide(el) {
   svg.push(`<rect class="wall" x="${-wall}" y="0" width="${wall}" height="${viewH}"/>`); // стена
   svg.push(`<line class="floor" x1="${-wall}" y1="${viewH}" x2="${viewW}" y2="${viewH}"/>`); // пол
   svg.push(`<rect class="cabinet" x="0" y="${y(F + H)}" width="${D}" height="${H}"/>`);
+  if (T > 0) svg.push(`<rect class="countertop" x="0" y="${y(top)}" width="${D}" height="${T}"/>`);
 
   // размеры: высота от пола и высота тумбы — справа, глубина — сверху
   const dx = D + fs * 1.2;
@@ -394,8 +398,16 @@ function renderSide(el) {
   }
   dim(dx, y(F), dx, y(F + H));
   text(dx + fs * 1.1, y(F + H / 2), show(a.cabinetHeight, 200), `transform="rotate(-90 ${dx + fs * 1.1} ${y(F + H / 2)})" dominant-baseline="middle"`);
-  dim(0, y(F + H) - fs * 0.8, D, y(F + H) - fs * 0.8);
-  text(D / 2, y(F + H) - fs * 1.3, show(a.cabinetDepth, 200));
+  if (ok(a.countertopHeight, 0)) {
+    // столешница тонкая — подпись горизонтально, справа от размерной линии
+    if (T > 0) dim(dx, y(F + H), dx, y(top));
+    svg.push(`<text x="${dx + fs * 0.6}" y="${y(F + H + T / 2)}" style="font-size:${fs * 0.8}px" dominant-baseline="middle">${T > 0 ? `столешница ${fmt(T)}` : 'без столешницы'}</text>`);
+  }
+  dim(0, y(top) - fs * 0.8, D, y(top) - fs * 0.8);
+  text(D / 2, y(top) - fs * 1.3, show(a.cabinetDepth, 200));
+  if (ok(a.heightFromFloor, 0) && ok(a.cabinetHeight, 200) && ok(a.countertopHeight, 0)) {
+    svg.push(`<text class="muted" x="${viewW}" y="${fs}" style="font-size:${fs * 0.8}px" text-anchor="end">верх ${T > 0 ? 'столешницы' : 'тумбы'}: ${fmt(top)} от пола</text>`);
+  }
 
   el.innerHTML = `<svg viewBox="${-m} ${-fs} ${viewW + m} ${viewH + fs * 2}" xmlns="http://www.w3.org/2000/svg">${svg.join('')}</svg>
     <figcaption>Тумба на стене, вид сбоку, мм</figcaption>`;
@@ -435,9 +447,10 @@ function renderWall(el) {
   const svg = [`<rect class="wall-face" x="0" y="0" width="${W}" height="${H}"/>`, `<line class="floor" x1="${-m / 2}" y1="${H}" x2="${W + m / 2}" y2="${H}"/>`];
   // зона тумбы по высоте (положение по ширине пока не задано)
   if (a.cabinetHeight >= 200 && a.heightFromFloor >= 0) {
-    const top = a.heightFromFloor + a.cabinetHeight;
-    svg.push(`<rect class="zone" x="0" y="${y(top)}" width="${W}" height="${a.cabinetHeight}"/>`);
-    svg.push(`<text class="muted" x="${W - fs * 0.5}" y="${y(top) + fs * 1.2}" style="font-size:${fs * 0.8}px" text-anchor="end">высота тумбы</text>`);
+    const T = a.countertopHeight > 0 && a.countertopHeight <= 150 ? a.countertopHeight : 0;
+    const top = a.heightFromFloor + a.cabinetHeight + T;
+    svg.push(`<rect class="zone" x="0" y="${y(top)}" width="${W}" height="${a.cabinetHeight + T}"/>`);
+    svg.push(`<text class="muted" x="${W - fs * 0.5}" y="${y(top) + fs * 1.2}" style="font-size:${fs * 0.8}px" text-anchor="end">${T ? 'тумба со столешницей' : 'высота тумбы'}</text>`);
   }
   const placed = [];
   list.forEach((u, i) => {

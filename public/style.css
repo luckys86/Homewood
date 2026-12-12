@@ -98,6 +98,7 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .plan text { fill: var(--ink); }
 .plan text.muted { fill: var(--muted); }
 .plan .cabinet { fill: #e8d3b4; stroke: var(--wall); stroke-width: 4; }
+.plan .countertop { fill: #b98e5f; stroke: var(--wall); stroke-width: 4; }
 .plan .floor { stroke: var(--wall); stroke-width: 8; }
 .plan .dim { stroke: var(--muted); stroke-width: 3; }
 .plan[hidden] { display: none; }
