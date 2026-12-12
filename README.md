@@ -14,6 +14,16 @@ npm start
 
 Откройте http://localhost:3000. Порт меняется переменной `PORT`.
 
+### На сервере (Docker Compose)
+
+```bash
+docker compose up -d --build
+```
+
+Приложение будет доступно на порту 3010: http://<адрес-сервера>:3010.
+Контейнер перезапускается автоматически (`restart: unless-stopped`) и имеет healthcheck.
+Обновление после `git pull` — та же команда; остановка — `docker compose down`.
+
 Расчёт в консоли:
 
 ```bash
