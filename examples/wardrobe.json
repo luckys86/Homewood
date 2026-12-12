@@ -1,0 +1,15 @@
+{
+  "name": "Шкаф для прихожей",
+  "width": 1600,
+  "height": 2400,
+  "depth": 600,
+  "plinth": 80,
+  "bodyMaterial": "ldsp16",
+  "facadeMaterial": "ldsp16",
+  "backMaterial": "hdf3",
+  "columns": [
+    { "shelves": 2, "rod": true, "doors": 1 },
+    { "shelves": 3, "drawers": 3, "drawerHeight": 200, "doors": 1 },
+    { "shelves": 6, "doors": 1 }
+  ]
+}

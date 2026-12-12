@@ -1,0 +1,20 @@
+{
+  "name": "homewood",
+  "version": "0.1.0",
+  "description": "Проектирование корпусной мебели: деталировка, кромка, фурнитура, раскрой листов и смета",
+  "type": "module",
+  "main": "src/core/index.js",
+  "bin": {
+    "homewood": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
