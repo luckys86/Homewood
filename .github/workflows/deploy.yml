@@ -1,7 +1,6 @@
 name: Deploy
 
-# Тесты — на каждый пуш; деплой — только из основной ветки репозитория
-# (какая бы ни была назначена в Settings → General → Default branch).
+# Тесты — на каждый пуш; деплой на сервер — только из ветки prod.
 on:
   push:
   workflow_dispatch:
@@ -22,7 +21,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == 'prod'
     runs-on: ubuntu-latest
     environment: production
     env:

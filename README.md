@@ -26,8 +26,11 @@ docker compose up -d --build
 
 ### Автодеплой (GitHub Actions)
 
-`.github/workflows/deploy.yml` при пуше в основную ветку репозитория (или вручную, Actions → Deploy → Run workflow)
+`.github/workflows/deploy.yml` при пуше в ветку `prod` (или вручную из неё, Actions → Deploy → Run workflow)
 запускает тесты, копирует код на сервер по SSH и выполняет `docker compose up -d --build`.
+
+Ветка `prod` — то, что работает на сервере. Разработка идёт в других ветках;
+чтобы выкатить версию, влейте её в `prod`. В остальных ветках выполняются только тесты.
 
 Секреты репозитория (Settings → Secrets and variables → Actions):
 
