@@ -12,22 +12,21 @@ before(async () => {
 });
 after(() => server.close());
 
-test('POST /api/calculate возвращает расчёт', async () => {
-  const res = await fetch(`${base}/api/calculate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ width: 800, height: 2000, depth: 500, columns: [{ shelves: 2 }] }),
-  });
+test('GET /api/types', async () => {
+  const res = await fetch(`${base}/api/types`);
   assert.equal(res.status, 200);
-  const data = await res.json();
-  assert.ok(data.parts.length > 0);
-  assert.ok(data.cost.total > 0);
+  assert.equal((await res.json()).length, 5);
 });
 
-test('ошибка в параметрах даёт 400', async () => {
-  const res = await fetch(`${base}/api/calculate`, { method: 'POST', body: '{"width": 10}' });
-  assert.equal(res.status, 400);
-  assert.ok((await res.json()).error);
+test('POST /api/validate', async () => {
+  const post = (body) => fetch(`${base}/api/validate`, { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
+  const ok = await post({ type: 'tv', answers: { leftWall: false, backWallWidth: 2000, rightWall: false, roomHeight: 2600, leftWallLength: 5 } });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.answers.leftWallLength, undefined);
+  const bad = await post({ type: 'tv', answers: {} });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.backWallWidth);
+  assert.equal((await fetch(`${base}/api/validate`, { method: 'POST', body: '{' })).status, 400);
 });
 
 test('статика и ядро для браузера', async () => {

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// HTTP-сервер: отдаёт веб-интерфейс, ядро расчёта для браузера и JSON API.
+// HTTP-сервер: отдаёт веб-интерфейс, общее с браузером ядро и JSON API.
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { calculate, partsToCsv, MATERIALS, SpecError } from './core/index.js';
+import { PRODUCT_TYPES, validateAnswers, cleanAnswers } from './core/index.js';
+
+class RequestError extends Error {}
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = [
@@ -24,13 +26,13 @@ async function readJson(req) {
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1e6) throw new SpecError('Слишком большой запрос');
+    if (size > 1e6) throw new RequestError('Слишком большой запрос');
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
   } catch {
-    throw new SpecError('Некорректный JSON');
+    throw new RequestError('Некорректный JSON');
   }
 }
 
@@ -54,22 +56,19 @@ export function createServer() {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/api/materials' && req.method === 'GET') {
-        return send(res, 200, MATERIALS);
+      if (url.pathname === '/api/types' && req.method === 'GET') {
+        return send(res, 200, PRODUCT_TYPES);
       }
-      if (url.pathname === '/api/calculate' && req.method === 'POST') {
-        return send(res, 200, calculate(await readJson(req)));
-      }
-      if (url.pathname === '/api/parts.csv' && req.method === 'POST') {
-        const result = calculate(await readJson(req));
-        res.setHeader('Content-Disposition', 'attachment; filename="parts.csv"');
-        return send(res, 200, '﻿' + partsToCsv(result.parts), 'text/csv; charset=utf-8');
+      if (url.pathname === '/api/validate' && req.method === 'POST') {
+        const { type, answers } = await readJson(req);
+        const errors = validateAnswers(type, answers);
+        return send(res, 200, { ok: Object.keys(errors).length === 0, errors, answers: cleanAnswers(type, answers) });
       }
       if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
       if (req.method !== 'GET') return send(res, 405, { error: 'Method not allowed' });
       return serveStatic(req, res, url.pathname);
     } catch (err) {
-      if (err instanceof SpecError) return send(res, 400, { error: err.message });
+      if (err instanceof RequestError) return send(res, 400, { error: err.message });
       console.error(err);
       return send(res, 500, { error: 'Внутренняя ошибка' });
     }
