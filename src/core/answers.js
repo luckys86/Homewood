@@ -2,11 +2,25 @@
 
 import { getType } from './types.js';
 import { gridError } from './facades.js';
+import { utilitiesError } from './utilities.js';
 
-/** Задаётся ли вопрос при текущих ответах. */
-export function isAsked(question, answers) {
-  if (!question.showIf) return true;
-  return Object.entries(question.showIf).every(([id, value]) => answers[id] === value);
+// Условие showIf: { id: значение } — ответ равен значению; { id: { gt: n } } — ответ больше n.
+function matches(cond, answers) {
+  return Object.entries(cond).every(([id, want]) => {
+    const v = answers[id];
+    if (want && typeof want === 'object') return 'gt' in want ? Number.isFinite(v) && v > want.gt : false;
+    return v === want;
+  });
+}
+
+/** Задаётся ли вопрос (или раздел) при текущих ответах. */
+export function isAsked(item, answers) {
+  return !item.showIf || matches(item.showIf, answers);
+}
+
+/** Разделы типа, которые задаются при текущих ответах. */
+export function visibleSections(type, answers) {
+  return type ? type.sections.filter((s) => isAsked(s, answers)) : [];
 }
 
 /** Ошибки в ответах: { [id вопроса]: текст }. Пустой объект — всё заполнено верно. */
@@ -14,7 +28,7 @@ export function validateAnswers(typeId, answers = {}) {
   const type = getType(typeId);
   if (!type) return { type: 'Выберите тип изделия' };
   const errors = {};
-  for (const section of type.sections) {
+  for (const section of visibleSections(type, answers)) {
     const before = Object.keys(errors).length;
     for (const q of section.questions) {
       if (!isAsked(q, answers)) continue;
@@ -25,8 +39,16 @@ export function validateAnswers(typeId, answers = {}) {
         if (v === undefined || v === null || v === '') errors[q.id] = 'Укажите размер';
         else if (!Number.isFinite(v)) errors[q.id] = 'Нужно число';
         else if (v < q.min || v > q.max) errors[q.id] = `От ${q.min} до ${q.max} мм`;
+      } else if (q.kind === 'choice') {
+        if (!q.options.some((o) => o.id === v)) errors[q.id] = 'Выберите вариант';
+      } else if (q.kind === 'text') {
+        if (!String(v ?? '').trim()) errors[q.id] = 'Заполните поле';
+        else if (String(v).length > q.maxLength) errors[q.id] = `Не длиннее ${q.maxLength} символов`;
       } else if (q.kind === 'facadeGrid') {
         const err = gridError(v, q);
+        if (err) errors[q.id] = err;
+      } else if (q.kind === 'utilities') {
+        const err = utilitiesError(v, q, answers);
         if (err) errors[q.id] = err;
       }
     }
@@ -43,7 +65,7 @@ export function cleanAnswers(typeId, answers = {}) {
   const type = getType(typeId);
   const out = {};
   if (!type) return out;
-  for (const section of type.sections) {
+  for (const section of visibleSections(type, answers)) {
     for (const q of section.questions) {
       if (isAsked(q, answers) && answers[q.id] !== undefined) out[q.id] = answers[q.id];
     }

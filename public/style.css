@@ -102,6 +102,34 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .plan .dim { stroke: var(--muted); stroke-width: 3; }
 .plan[hidden] { display: none; }
 .figures { display: flex; flex-direction: column; gap: 12px; }
+/* варианты с пояснением (крепление) */
+.options { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.option { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.option input { margin-top: 3px; accent-color: var(--accent); }
+.option span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.option small { color: var(--muted); font-size: 12px; }
+.q.invalid .option { border-color: var(--error); }
+.q input[type='text'], .util input, .util select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
+.muted { color: var(--muted); font-size: 13px; margin: 4px 0; }
+
+/* коммуникации */
+.util-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 10px; }
+.util { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.util-head { display: flex; align-items: center; gap: 8px; }
+.util-head select { flex: 1; }
+.util-num { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }
+.util-dims { display: flex; gap: 8px; }
+.util-dims label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.util-socket { background: #2f6fb0; fill: #2f6fb0; }
+.util-tap { background: #2a9d8f; fill: #2a9d8f; }
+.util-sewer { background: #5c5c5c; fill: #5c5c5c; }
+.util-light { background: #c48a00; fill: #c48a00; }
+.util-other { background: var(--accent); fill: var(--accent); }
+.plan .wall-face { fill: #fff; stroke: var(--wall); stroke-width: 6; }
+.plan .zone { fill: rgba(232, 211, 180, 0.45); stroke: var(--wall); stroke-width: 3; stroke-dasharray: 24 14; }
+.plan .util-mark-num { fill: #fff; font-weight: 600; }
+
 /* разбивка по фасадам */
 .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }

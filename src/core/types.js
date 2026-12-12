@@ -2,13 +2,17 @@
 //
 // У каждого типа свой список разделов с вопросами. Вопрос:
 //   id       — ключ ответа
-//   kind     — 'yesno' (да/нет), 'number' (число, мм) или 'facadeGrid' (разбивка по фасадам, см. facades.js)
+//   kind     — 'yesno' (да/нет), 'number' (число, мм), 'choice' (один из options),
+//              'text' (строка до maxLength), 'facadeGrid' (разбивка по фасадам, см. facades.js),
+//              'utilities' (список коммуникаций, см. utilities.js)
 //   label    — текст вопроса, hint — подсказка
 //   min, max — допустимый диапазон для чисел
-//   showIf   — вопрос задаётся, только если на другой вопрос дан этот ответ
+//   showIf   — вопрос задаётся, только если ответы подходят:
+//              { id: значение } — ответ равен значению, { id: { gt: n } } — ответ больше n
 //
 // У раздела могут быть:
-//   figure — какую схему рисовать рядом с вопросами ('plan', 'side' или 'front')
+//   showIf — раздел задаётся только при таких ответах (формат как у вопроса)
+//   figure — какую схему рисовать рядом с вопросами ('plan', 'side', 'front' или 'wall')
 //   checks — проверки, связывающие несколько ответов: (answers) => { [id вопроса]: текст }
 
 // Замер стен помещения: общий раздел для всех типов
@@ -68,8 +72,46 @@ const VANITY_FACADES = {
   },
 };
 
+// Как вешаем тумбу СУ: только для подвесной (высота от пола больше 0)
+const VANITY_MOUNT = {
+  id: 'vanityMount',
+  title: 'Крепление',
+  showIf: { heightFromFloor: { gt: 0 } },
+  questions: [
+    {
+      id: 'mount',
+      kind: 'choice',
+      label: 'Как вешаем тумбу?',
+      options: [
+        { id: 'hangers', name: 'Навесы', hint: 'регулируемые навесы на крючки в стене' },
+        { id: 'rail', name: 'Монтажная шина', hint: 'навесы цепляются за шину на стене' },
+        { id: 'brackets', name: 'Скрытые кронштейны', hint: 'консоли в стене, тумба надевается сверху' },
+        { id: 'studs', name: 'Шпильки', hint: 'анкерные шпильки через заднюю стенку' },
+        { id: 'other', name: 'Другое' },
+      ],
+    },
+    { id: 'mountNote', kind: 'text', label: 'Опишите крепление', maxLength: 300, showIf: { mount: 'other' } },
+  ],
+};
+
+// Коммуникации на задней стене
+const UTILITIES = {
+  id: 'utilities',
+  title: 'Коммуникации',
+  figure: 'wall',
+  questions: [
+    {
+      id: 'utilities',
+      kind: 'utilities',
+      label: 'Коммуникации на задней стене',
+      hint: 'размеры до центра: от левого края задней стены и от пола',
+      maxItems: 20,
+    },
+  ],
+};
+
 export const PRODUCT_TYPES = [
-  { id: 'vanity', name: 'Тумба СУ', sections: [WALLS, VANITY_SIZE, VANITY_FACADES] },
+  { id: 'vanity', name: 'Тумба СУ', sections: [WALLS, VANITY_SIZE, VANITY_FACADES, VANITY_MOUNT, UTILITIES] },
   { id: 'installation', name: 'Шкаф над инсталляцией', sections: [WALLS] },
   { id: 'tv', name: 'Тумба ТВ', sections: [WALLS] },
   { id: 'wardrobe', name: 'Шкаф', sections: [WALLS] },

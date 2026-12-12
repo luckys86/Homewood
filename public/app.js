@@ -1,4 +1,4 @@
-import { PRODUCT_TYPES, getType, isAsked, validateAnswers, cleanAnswers, CELL_NAMES, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '/core/index.js';
+import { PRODUCT_TYPES, getType, isAsked, visibleSections, validateAnswers, cleanAnswers, UTILITY_KINDS, utilityName, newUtility, describeUtility, CELL_NAMES, defaultGrid, setColumns, setRows, toggleCell, describeGrid } from '/core/index.js';
 
 const STORAGE_KEY = 'homewood:draft';
 const $ = (id) => document.getElementById(id);
@@ -15,9 +15,13 @@ function save() {
 
 // ---------- шаги ----------
 
+// Разделы выбранного типа, которые задаются при текущих ответах (например, «Крепление» — только у подвесной тумбы)
+const sections = () => visibleSections(getType(state.type), state.answers);
+const currentSection = () => sections()[state.step - 1];
+
 function stepTitles() {
   const type = getType(state.type);
-  return ['Тип изделия', ...(type ? type.sections.map((s) => s.title) : ['Вопросы']), 'Итог'];
+  return ['Тип изделия', ...(type ? sections().map((s) => s.title) : ['Вопросы']), 'Итог'];
 }
 
 function renderSteps() {
@@ -29,7 +33,7 @@ function renderSteps() {
 
 function render() {
   const type = getType(state.type);
-  const last = type ? type.sections.length + 1 : 1;
+  const last = type ? sections().length + 1 : 1;
   if (!type) state.step = 0;
   state.step = Math.min(state.step, last);
   renderSteps();
@@ -39,7 +43,7 @@ function render() {
   $('step-summary').hidden = state.step !== last;
   if (state.step === 0) renderTypes();
   else if (state.step === last) renderSummary();
-  else renderSection(type.sections[state.step - 1]);
+  else renderSection(currentSection());
   save();
 }
 
@@ -73,16 +77,17 @@ function renderSection(section) {
   const type = getType(state.type);
   $('section-title').textContent = section.title;
   $('type-badge').textContent = type.name;
-  // у разбивки по фасадам есть стартовое значение: один фасад на всю тумбу
+  // стартовые значения: один фасад на всю тумбу, пустой список коммуникаций
   for (const q of section.questions) {
     if (q.kind === 'facadeGrid' && !Array.isArray(state.answers[q.id])) state.answers[q.id] = defaultGrid();
+    if (q.kind === 'utilities' && !Array.isArray(state.answers[q.id])) state.answers[q.id] = [];
   }
   const errors = showErrors ? sectionErrors(section) : {};
   $('questions').innerHTML = section.questions
     .filter((q) => isAsked(q, state.answers))
     .map((q) => questionHtml(q, state.answers[q.id], errors[q.id]))
     .join('');
-  $('btn-next').textContent = state.step === type.sections.length ? 'К итогу' : 'Далее';
+  $('btn-next').textContent = state.step === sections().length ? 'К итогу' : 'Далее';
   renderFigure($('plan'), section.figure);
 }
 
@@ -91,20 +96,69 @@ function renderFigure(el, figure) {
   if (figure === 'plan') renderPlan(el);
   else if (figure === 'side') renderSide(el);
   else if (figure === 'front') renderFront(el, el.id === 'plan');
+  else if (figure === 'wall') renderWall(el);
 }
 
 function questionHtml(q, value, error) {
   const hint = q.hint ? `<small>${esc(q.hint)}</small>` : '';
   const err = error ? `<div class="field-error">${esc(error)}</div>` : '';
+  const cls = `q ${error ? 'invalid' : ''}`;
   if (q.kind === 'facadeGrid') return gridHtml(q, value, error);
+  if (q.kind === 'utilities') return utilitiesHtml(q, value, error);
+  if (q.kind === 'choice') {
+    const opts = q.options.map((o) => `<label class="option"><input type="radio" name="${q.id}" value="${o.id}" data-kind="choice" ${value === o.id ? 'checked' : ''}>
+      <span><b>${esc(o.name)}</b>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</span></label>`);
+    return `<fieldset class="${cls}" data-q="${q.id}"><legend>${esc(q.label)}</legend>${hint}<div class="options">${opts.join('')}</div>${err}</fieldset>`;
+  }
+  if (q.kind === 'text') {
+    return `<label class="${cls}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
+      <input name="${q.id}" type="text" data-kind="text" maxlength="${q.maxLength}" value="${esc(value ?? '')}">${err}</label>`;
+  }
   if (q.kind === 'yesno') {
-    const opt = (v, label) => `<label class="choice"><input type="radio" name="${q.id}" value="${v}" ${value === v ? 'checked' : ''}><span>${label}</span></label>`;
+    const opt = (v, label) => `<label class="choice"><input type="radio" name="${q.id}" value="${v}" data-kind="yesno" ${value === v ? 'checked' : ''}><span>${label}</span></label>`;
     return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>${hint}
       <div class="choices">${opt(true, 'Да')}${opt(false, 'Нет')}</div>${err}</fieldset>`;
   }
   return `<label class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><span class="q-label">${esc(q.label)}</span>${hint}
     <input name="${q.id}" type="number" inputmode="numeric" min="${q.min}" max="${q.max}" step="1" value="${value ?? ''}" placeholder="${q.min}–${q.max}">${err}</label>`;
 }
+
+// Коммуникации: список с видом и размерами до центра
+function utilitiesHtml(q, list, error) {
+  const err = error ? `<div class="field-error">${esc(error)}</div>` : '';
+  const items = list.map((u, i) => {
+    const kinds = UTILITY_KINDS.map((k) => `<option value="${k.id}" ${u.kind === k.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+    const num = (field, label) => `<label>${label}<input type="number" inputmode="numeric" min="0" step="1" data-util="${i}" data-field="${field}" value="${u[field] ?? ''}"></label>`;
+    return `<div class="util">
+      <div class="util-head"><span class="util-num util-${u.kind}">${i + 1}</span>
+        <select data-util="${i}" data-field="kind" aria-label="Коммуникация ${i + 1}: вид">${kinds}</select>
+        <button type="button" class="link" data-util-remove="${i}">удалить</button></div>
+      ${u.kind === 'other' ? `<input type="text" maxlength="100" placeholder="Что это?" data-util="${i}" data-field="name" value="${esc(u.name ?? '')}" aria-label="Коммуникация ${i + 1}: что это">` : ''}
+      <div class="util-dims">${num('x', 'От левого края, мм')}${num('y', 'От пола, мм')}</div>
+    </div>`;
+  });
+  const empty = list.length ? '' : '<p class="muted">Коммуникаций нет. Если они есть на стене — добавьте каждую.</p>';
+  const add = list.length < q.maxItems ? '<button type="button" data-util-add>+ Добавить коммуникацию</button>' : '';
+  return `<fieldset class="q ${error ? 'invalid' : ''}" data-q="${q.id}"><legend>${esc(q.label)}</legend>
+    ${q.hint ? `<small>${esc(q.hint)}</small>` : ''}${empty}<div class="util-list">${items.join('')}</div>${add}${err}</fieldset>`;
+}
+
+function updateUtilities(fn, focusSelector) {
+  state.answers.utilities = fn(state.answers.utilities ?? []);
+  renderSection(currentSection());
+  save();
+  if (focusSelector) $('questions').querySelector(focusSelector)?.focus();
+}
+
+$('questions').addEventListener('click', (e) => {
+  if (e.target.closest('[data-util-add]')) {
+    const i = (state.answers.utilities ?? []).length;
+    updateUtilities((list) => [...list, newUtility()], `[data-util="${i}"][data-field="kind"]`);
+  } else if (e.target.closest('[data-util-remove]')) {
+    const i = Number(e.target.closest('[data-util-remove]').dataset.utilRemove);
+    updateUtilities((list) => list.filter((_, j) => j !== i), '[data-util-add]');
+  }
+});
 
 // Разбивка по фасадам: количество по ширине и по высоте в каждой секции
 function stepper(label, value, min, max, action) {
@@ -126,13 +180,13 @@ function gridHtml(q, grid, error) {
 }
 
 function gridQuestion() {
-  return getType(state.type).sections[state.step - 1].questions.find((q) => q.kind === 'facadeGrid');
+  return currentSection().questions.find((q) => q.kind === 'facadeGrid');
 }
 
 function updateGrid(fn) {
   const q = gridQuestion();
   state.answers[q.id] = fn(state.answers[q.id]);
-  renderSection(getType(state.type).sections[state.step - 1]);
+  renderSection(currentSection());
   save();
 }
 
@@ -156,14 +210,31 @@ $('plan').addEventListener('click', (e) => {
 });
 
 $('questions').addEventListener('input', (e) => {
-  const { name, type, value } = e.target;
-  if (!name) return;
-  if (type === 'radio') state.answers[name] = value === 'true';
-  else state.answers[name] = value === '' ? undefined : Number(value);
-  const section = getType(state.type).sections[state.step - 1];
-  if (type === 'radio') {
-    // появился или исчез зависимый вопрос — перерисовываем форму
+  const el = e.target;
+  const section = currentSection();
+  let rerender = false; // ответ влияет на набор полей — перерисовываем форму
+  if (el.dataset.util !== undefined) {
+    const u = state.answers.utilities[Number(el.dataset.util)];
+    const f = el.dataset.field;
+    if (f === 'kind' || f === 'name') u[f] = el.value;
+    else u[f] = el.value === '' ? undefined : Number(el.value);
+    if (f === 'kind') {
+      if (el.value !== 'other') delete u.name;
+      rerender = true;
+    }
+  } else if (el.name) {
+    const kind = el.dataset.kind;
+    if (kind === 'yesno') state.answers[el.name] = el.value === 'true';
+    else if (kind === 'choice' || kind === 'text') state.answers[el.name] = el.value;
+    else state.answers[el.name] = el.value === '' ? undefined : Number(el.value);
+    rerender = el.type === 'radio';
+  } else {
+    return;
+  }
+  if (rerender) {
+    const focus = el.dataset.util !== undefined ? `[data-util="${el.dataset.util}"][data-field="kind"]` : null;
     renderSection(section);
+    if (focus) $('questions').querySelector(focus)?.focus();
   } else {
     if (showErrors) {
       // ошибка может относиться и к другому полю (проверка связи ответов)
@@ -181,11 +252,11 @@ $('questions').addEventListener('input', (e) => {
 });
 
 $('btn-next').addEventListener('click', () => {
-  const section = getType(state.type).sections[state.step - 1];
+  const section = currentSection();
   if (Object.keys(sectionErrors(section)).length) {
     showErrors = true;
     renderSection(section);
-    $('questions').querySelector('.invalid input')?.focus();
+    $('questions').querySelector('.invalid input, .invalid select')?.focus();
     return;
   }
   showErrors = false;
@@ -205,17 +276,23 @@ function renderSummary() {
   const type = getType(state.type);
   $('summary-badge').textContent = type.name;
   const rows = [`<dt>Тип изделия</dt><dd>${esc(type.name)}</dd>`];
-  for (const section of type.sections) {
+  for (const section of sections()) {
     rows.push(`<dt class="section">${esc(section.title)}</dt><dd class="section"></dd>`);
     for (const q of section.questions) {
       if (!isAsked(q, state.answers)) continue;
       const v = state.answers[q.id];
-      const shown = q.kind === 'yesno' ? (v ? 'да' : 'нет') : q.kind === 'facadeGrid' ? describeGrid(v).split('; ').map(esc).join('<br>') : `${fmt(v)} мм`;
+      const shown =
+        q.kind === 'yesno' ? (v ? 'да' : 'нет')
+        : q.kind === 'choice' ? esc(q.options.find((o) => o.id === v)?.name ?? '')
+        : q.kind === 'text' ? esc(v)
+        : q.kind === 'facadeGrid' ? describeGrid(v).split('; ').map(esc).join('<br>')
+        : q.kind === 'utilities' ? (v.length ? v.map((u, i) => `${i + 1}. ${esc(describeUtility(u))}`).join('<br>') : 'нет')
+        : `${fmt(v)} мм`;
       rows.push(`<dt>${esc(q.label.replace(/, мм$/, ''))}</dt><dd>${shown}</dd>`);
     }
   }
   $('summary').innerHTML = rows.join('');
-  const figures = [...new Set(type.sections.map((s) => s.figure).filter(Boolean))];
+  const figures = [...new Set(sections().map((s) => s.figure).filter(Boolean))];
   $('figures-summary').innerHTML = figures.map(() => '<figure class="plan"></figure>').join('');
   figures.forEach((f, i) => renderFigure($('figures-summary').children[i], f));
 }
@@ -343,6 +420,44 @@ function renderFront(el, interactive) {
   });
   el.innerHTML = `<div class="front" style="aspect-ratio:${W}/${H};width:min(100%, ${Math.round((320 * W) / H)}px)">${cols.join('')}</div>
     <figcaption>Фасады, вид спереди: ${fmt(W)}×${fmt(H)} мм; размеры ячеек без зазоров</figcaption>`;
+}
+
+// ---------- задняя стена с коммуникациями (вид спереди) ----------
+
+function renderWall(el) {
+  const a = state.answers;
+  const W = a.backWallWidth >= 300 ? a.backWallWidth : 2000;
+  const H = a.roomHeight >= 1500 ? a.roomHeight : 2700;
+  const list = Array.isArray(a.utilities) ? a.utilities : [];
+  const fs = Math.max(W, H) / 32;
+  const m = fs * 2.5;
+  const y = (h) => H - h; // высота от пола → координата SVG
+  const svg = [`<rect class="wall-face" x="0" y="0" width="${W}" height="${H}"/>`, `<line class="floor" x1="${-m / 2}" y1="${H}" x2="${W + m / 2}" y2="${H}"/>`];
+  // зона тумбы по высоте (положение по ширине пока не задано)
+  if (a.cabinetHeight >= 200 && a.heightFromFloor >= 0) {
+    const top = a.heightFromFloor + a.cabinetHeight;
+    svg.push(`<rect class="zone" x="0" y="${y(top)}" width="${W}" height="${a.cabinetHeight}"/>`);
+    svg.push(`<text class="muted" x="${W - fs * 0.5}" y="${y(top) + fs * 1.2}" style="font-size:${fs * 0.8}px" text-anchor="end">высота тумбы</text>`);
+  }
+  const placed = [];
+  list.forEach((u, i) => {
+    if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) return;
+    const cx = Math.min(Math.max(u.x, 0), W);
+    const cy = y(Math.min(Math.max(u.y, 0), H));
+    const r = fs * 0.7;
+    svg.push(`<line class="dim" x1="0" y1="${cy}" x2="${cx - r}" y2="${cy}"/><line class="dim" x1="${cx}" y1="${cy + r}" x2="${cx}" y2="${H}"/>`);
+    svg.push(`<circle class="util-mark util-${u.kind}" cx="${cx}" cy="${cy}" r="${r}"/>`);
+    svg.push(`<text class="util-mark-num" x="${cx}" y="${cy}" style="font-size:${fs * 0.8}px" text-anchor="middle" dominant-baseline="central">${i + 1}</text>`);
+    // подпись справа от метки; слева — у правого края стены или если справа уже подписана соседняя метка
+    const near = placed.some((o) => o.right && Math.abs(o.cy - cy) < fs * 2.2 && o.cx >= cx - fs && o.cx - cx < fs * 8);
+    const right = cx < W * 0.7 && !near;
+    placed.push({ cx, cy, right });
+    svg.push(`<text x="${right ? cx + r * 1.4 : cx - r * 1.4}" y="${cy - r * 0.2}" style="font-size:${fs * 0.8}px" text-anchor="${right ? 'start' : 'end'}">${esc(utilityName(u))}</text>`);
+    svg.push(`<text class="muted" x="${right ? cx + r * 1.4 : cx - r * 1.4}" y="${cy + fs * 0.8}" style="font-size:${fs * 0.7}px" text-anchor="${right ? 'start' : 'end'}">${fmt(u.x)} · ${fmt(u.y)}</text>`);
+  });
+  svg.push(`<text class="muted" x="${W / 2}" y="${H + fs * 1.4}" style="font-size:${fs * 0.8}px" text-anchor="middle">${a.backWallWidth >= 300 ? fmt(W) : 'ширина ?'}</text>`);
+  el.innerHTML = `<svg viewBox="${-m} ${-fs} ${W + 2 * m} ${H + fs * 3}" xmlns="http://www.w3.org/2000/svg">${svg.join('')}</svg>
+    <figcaption>Задняя стена, вид спереди: размеры до центра — от левого края · от пола, мм</figcaption>`;
 }
 
 // ---------- иконки типов ----------
